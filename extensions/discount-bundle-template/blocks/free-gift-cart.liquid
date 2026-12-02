@@ -1,0 +1,14 @@
+<script>
+  window.DiscountBundleFreeGift = {
+    endpoint: {{ routes.root_url | append: 'apps/discount-bundle/free-gifts' | json }}
+  };
+</script>
+
+{% schema %}
+{
+  "name": "Free gift cart helper",
+  "target": "body",
+  "javascript": "free-gift-cart.js",
+  "settings": []
+}
+{% endschema %}

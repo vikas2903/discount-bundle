@@ -133,7 +133,7 @@ function Tier({tier,index,total,onChange,onMove,onRemove}) {
       {choices.map(([value,label,detail]) => <button key={value} className={`bundle-save-option ${tier.discountType === value ? "is-selected" : ""}`} type="button" onClick={() => selectType(value)}><span>{label}</span><small>{detail}</small></button>)}
     </div>
     <div className="bundle-grid">
-      <Field label="Bundle quantity"><input className="bundle-input" type="number" min={tier.discountType === "percentage" ? "1" : "2"} value={tier.quantity} onChange={(event)=>onChange("quantity",event.target.value)}/></Field>
+      <Field label="Bundle quantity"><input className="bundle-input" type="number" min="1" value={tier.quantity} onChange={(event)=>onChange("quantity",event.target.value)}/></Field>
       <Field label={tier.discountType === "free" ? "Free quantity" : tier.discountType === "percentage" ? "Percentage off" : "Bundle price"}><input className="bundle-input" type="number" min="0" max={tier.discountType === "percentage" ? "100":undefined} value={tier.discountType === "free" ? tier.freeQuantity||1 : tier.value} onChange={(event)=>onChange(tier.discountType === "free" ? "freeQuantity" : "value",event.target.value)}/></Field>
       <Field label="Tier bundle cap (optional)"><input className="bundle-input" type="number" min="0" value={tier.maxBundles||""} onChange={(event)=>onChange("maxBundles",event.target.value)}/></Field>
     </div>

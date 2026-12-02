@@ -14,7 +14,12 @@ export const webhookHealth = () => textResponse("ok");
  * Verify the raw bytes directly: authenticate.webhook() can refresh an expired
  * offline token, which fails after uninstall because Shopify revoked the token.
  */
-export function createWebhookAction(topics, { env = process.env, logger = console, onPayload } = {}) {
+export function createWebhookAction(topics, {
+  env = process.env,
+  logger = console,
+  onPayload,
+  continueOnPayloadError = false,
+} = {}) {
   return async ({ request }) => {
     const started = Date.now();
     let topic;
@@ -77,7 +82,23 @@ export function createWebhookAction(topics, { env = process.env, logger = consol
       }
 
       if (onPayload) {
-        await onPayload({ payload, shop, topic, webhookId: request.headers.get("X-Shopify-Webhook-Id") });
+        try {
+          await onPayload({ payload, shop, topic, webhookId: request.headers.get("X-Shopify-Webhook-Id") });
+        } catch (error) {
+          if (!continueOnPayloadError) throw error;
+
+          // Shopify must receive an acknowledgement even when optional work
+          // (such as dashboard analytics) is temporarily unavailable. Keep the
+          // diagnostic free of customer/order payloads and credentials.
+          logger.error("[webhook] Payload processing failed after verification", {
+            path: new URL(request.url).pathname,
+            webhookId: request.headers.get("X-Shopify-Webhook-Id"),
+            topic,
+            shop,
+            errorCode: typeof error?.code === "string" ? error.code : undefined,
+            errorName: error instanceof Error ? error.name : "UnknownError",
+          });
+        }
       }
 
       return finish(200, "acknowledged");

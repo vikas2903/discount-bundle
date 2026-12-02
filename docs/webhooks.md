@@ -8,7 +8,7 @@ All five configured webhook routes and the legacy `/webhooks/compliance` route n
 
 - Verify HMAC-SHA256 against the original request bytes using `SHOPIFY_API_SECRET`, the app client secret. A separate `SHOPIFY_WEBHOOK_SECRET` no longer overrides it for privacy routes.
 - Process without loading a session or refreshing an access token. The installed Shopify authentication library attempts offline-token refresh during `authenticate.webhook()`, which can fail after uninstall when tokens have been revoked.
-- Acknowledge all supported topics with 200 without importing a database client, reading/writing sessions, or calling Shopify APIs. Duplicate valid deliveries also succeed.
+- Acknowledge stateless support topics with 200 without importing a database client, reading/writing sessions, or calling Shopify APIs. Duplicate valid deliveries also succeed. Privacy redaction routes intentionally use the database after verification to remove retained reward data.
 - Reject invalid signatures with 401 and invalid topics/payloads with 400. Success means receipt was acknowledged, not that stored data was changed.
 - Log `[webhook]` with the route, delivery ID, topic, shop, status, reason, and duration. Payloads and credentials are excluded.
 
@@ -29,7 +29,7 @@ The first command tests signatures, first-call success, duplicate deliveries, an
 
 1. Deploy the updated `discount-bundle-app` source to the existing Railway service. `npm run deploy` alone publishes Shopify configuration/extensions; it does not upload this server code to Railway.
 2. Confirm Railway's `SHOPIFY_API_KEY` and `SHOPIFY_API_SECRET` belong to the same Shopify app. Both current TOML files identify client ID `6768c8ee8bcc15436a4881b9250a8860`. Use its client secret, not a store-admin notification secret.
-3. Keep `SHOPIFY_APP_URL=https://discount-bundle-production.up.railway.app`. Webhook handlers need no database. The rest of the app still uses session storage during authentication/startup; its existing settings are described in [Railway authentication deployment](railway-auth.md).
+3. Keep `SHOPIFY_APP_URL=https://bundle-pack-3-for-999-production.up.railway.app`. Webhook handlers need no database. The rest of the app still uses session storage during authentication/startup; its existing settings are described in [Railway authentication deployment](railway-auth.md).
 4. In Shopify's released app configuration, confirm the application URL and webhook paths below. If that configuration is outdated, release the intended config with `npm run deploy -- --config discount-bundle-app` after Railway is healthy.
 
 | Topic | URI |
@@ -47,8 +47,8 @@ Both current TOML files have `automatically_update_urls_on_dev = true`. When run
 After deploying, run these commands from the app directory. Use the matching app client secret if the CLI prompts for it. Do not paste a secret into source code or a command committed to Git.
 
 ```powershell
-npm run shopify -- app webhook trigger --topic app/uninstalled --api-version 2026-07 --client-id 6768c8ee8bcc15436a4881b9250a8860 --address https://discount-bundle-production.up.railway.app/webhooks/app/uninstalled
-npm run shopify -- app webhook trigger --topic shop/redact --api-version 2026-07 --client-id 6768c8ee8bcc15436a4881b9250a8860 --address https://discount-bundle-production.up.railway.app/webhooks/shop/redact
+npm run shopify -- app webhook trigger --topic app/uninstalled --api-version 2026-07 --client-id 6768c8ee8bcc15436a4881b9250a8860 --address https://bundle-pack-3-for-999-production.up.railway.app/webhooks/app/uninstalled
+npm run shopify -- app webhook trigger --topic shop/redact --api-version 2026-07 --client-id 6768c8ee8bcc15436a4881b9250a8860 --address https://bundle-pack-3-for-999-production.up.railway.app/webhooks/shop/redact
 ```
 
 Repeat with each remaining topic and its URI from the table. Expect HTTP **200**, body **ok**, and a Railway `[webhook]` entry with `status: 200` and `reason: acknowledged`. Run a sample twice to verify retry handling. For local delivery, use the same commands with `http://localhost:PORT/webhooks/...` while the app server is running.

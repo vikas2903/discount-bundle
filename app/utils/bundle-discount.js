@@ -55,7 +55,7 @@ export function buildBundleConfig(formData) {
 export function validateBundleConfig(config, rawTierCount = 0) {
   const errors = []; const tiers = config.bundleTiers;
   if (!rawTierCount || !tiers.length) errors.push("Add at least one bundle quantity tier.");
-  if (tiers.some((tier) => tier.quantity < (tier.discountType === "percentage" ? 1 : 2))) errors.push("Percentage-off offers can apply to 1 item; fixed-price and Buy X Get Y offers need 2 or more items.");
+  if (tiers.some((tier) => tier.quantity < 1)) errors.push("Each bundle tier needs a buy quantity of at least 1.");
   if (tiers.some((tier) => tier.discountType === "free" && tier.freeQuantity < 1)) errors.push("Buy X get Y free tiers need at least one free item.");
   if (tiers.some((tier) => tier.discountType !== "free" && tier.value <= 0)) errors.push("Each fixed-price or percentage tier needs a value greater than 0.");
   if (tiers.some((tier) => tier.discountType === "percentage" && tier.value > 100)) errors.push("Percentage off cannot be more than 100%.");
@@ -114,7 +114,7 @@ function cloneDefault() { return JSON.parse(JSON.stringify(DEFAULT_BUNDLE_CONFIG
 function parseGids(value, resource) { const invalid = []; const valid = rawValues(value).map((id) => { if (/^\d+$/.test(id)) return `gid://shopify/${resource}/${id}`; if (new RegExp(`^gid://shopify/${resource}/\\d+$`).test(id)) return id; invalid.push(id); return null; }).filter(Boolean); return { ids: [...new Set(valid)], invalid }; }
 function rawValues(value) { return (Array.isArray(value) ? value : [value]).flatMap((item) => String(item || "").split(/[\n,]+/)).map((item) => item.trim()).filter(Boolean); }
 function ids(value) { return [...new Set(rawValues(value))]; }
-function normalizeTiers(value, fallback) { const used = new Set(); const result = (Array.isArray(value) ? value : []).map((tier) => ({ quantity: integer(tier?.quantity, 0), freeQuantity: integer(tier?.freeQuantity, 0), discountType: ["percentage", "free"].includes(tier?.discountType) ? tier.discountType : "fixed_price", value: number(tier?.value ?? tier?.price, 0), maxBundles: integer(tier?.maxBundles, 0) })).filter((tier) => tier.quantity >= (tier.discountType === "percentage" ? 1 : 2) && (tier.discountType === "free" ? tier.freeQuantity > 0 : tier.value > 0)).filter((tier) => !used.has(tier.quantity) && used.add(tier.quantity)); return result.length ? result : fallback; }
+function normalizeTiers(value, fallback) { const used = new Set(); const result = (Array.isArray(value) ? value : []).map((tier) => ({ quantity: integer(tier?.quantity, 0), freeQuantity: integer(tier?.freeQuantity, 0), discountType: ["percentage", "free"].includes(tier?.discountType) ? tier.discountType : "fixed_price", value: number(tier?.value ?? tier?.price, 0), maxBundles: integer(tier?.maxBundles, 0) })).filter((tier) => tier.quantity >= 1 && (tier.discountType === "free" ? tier.freeQuantity > 0 : tier.value > 0)).filter((tier) => !used.has(tier.quantity) && used.add(tier.quantity)); return result.length ? result : fallback; }
 function string(value) { return typeof value === "string" ? value.trim() : ""; }
 function integer(value, fallback) { const result = Number(value); return Number.isInteger(result) && result >= 0 ? result : fallback; }
 function number(value, fallback) { const result = Number(value); return Number.isFinite(result) && result >= 0 ? result : fallback; }

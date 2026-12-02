@@ -27,6 +27,13 @@ export async function getVolumeProducts(admin) {
               node {
                 id
                 title
+                variants(first: 100) {
+                  nodes {
+                    id
+                    title
+                    availableForSale
+                  }
+                }
               }
             }
             pageInfo {
@@ -39,7 +46,12 @@ export async function getVolumeProducts(admin) {
     const responseJson = await response.json();
     const edges = responseJson.data?.products?.edges || [];
 
-    products.push(...edges.map(({ node }) => node));
+    products.push(
+      ...edges.map(({ node }) => ({
+        ...node,
+        variants: Array.isArray(node.variants?.nodes) ? node.variants.nodes : [],
+      })),
+    );
     graphqlErrors.push(...(responseJson.errors || []));
     hasNextPage = Boolean(responseJson.data?.products?.pageInfo?.hasNextPage);
     cursor = edges.length > 0 ? edges[edges.length - 1].cursor : null;

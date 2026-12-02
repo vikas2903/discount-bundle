@@ -1,4 +1,4 @@
-import prisma from "../db.server";
+import prisma from "../db.server.js";
 
 export async function recordOrderAnalytics({ shop, payload }) {
   const shopifyOrderId = String(payload?.admin_graphql_api_id || payload?.id || "").trim();

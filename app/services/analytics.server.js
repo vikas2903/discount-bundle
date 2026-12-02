@@ -135,7 +135,7 @@ export async function getDiscountAnalytics(admin, discountIdentifiers = [], shop
       : [],
   };
 }
-import { getRecordedOrderAnalytics } from "./order-analytics.server";
+import { getRecordedOrderAnalytics } from "./order-analytics.server.js";
 
 
 function markAppDiscountOrders(orders, knownIdentifiers) {

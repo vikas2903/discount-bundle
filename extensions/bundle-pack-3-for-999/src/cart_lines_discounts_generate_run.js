@@ -2,6 +2,7 @@ import { DiscountClass } from "../generated/api";
 import { isBundleDiscountConfig, runBundleDiscount } from "./bundle_discount";
 import { runVolumeDiscount } from "./volume_discount";
 import { runFlatOffDiscount } from "./flat_off_discount";
+import { isFreeGiftConfig, runFreeGiftDiscount } from "./free_gift";
 
 /**
  * @typedef {import("../generated/api").CartInput} RunInput
@@ -20,9 +21,14 @@ export function cartLinesDiscountsGenerateRun(input) {
   const bundleConfigValue = input.discount.bundleConfig?.value;
   const volumeConfigValue = input.discount.volumeConfig?.value;
   const flatOffConfigValue = input.discount.functionConfig?.value;
+  const freeGiftConfigValue = input.discount.freeGiftConfig?.value;
 
   if (bundleConfigValue && isBundleDiscountConfig(bundleConfigValue)) {
     return runBundleDiscount(input, bundleConfigValue);
+  }
+
+  if (freeGiftConfigValue && isFreeGiftConfig(freeGiftConfigValue)) {
+    return runFreeGiftDiscount(input, freeGiftConfigValue);
   }
 
   if (input.discount.discountClasses.includes(DiscountClass.Product)) {

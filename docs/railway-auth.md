@@ -4,7 +4,7 @@ Deploy this directory (`discount-bundle-app`) using its Dockerfile. Set the Rail
 
 ```text
 NODE_ENV=production
-SHOPIFY_APP_URL=https://discount-bundle-production.up.railway.app
+SHOPIFY_APP_URL=https://bundle-pack-3-for-999-production.up.railway.app
 SHOPIFY_API_KEY=<Client ID of the installed Shopify app>
 SHOPIFY_API_SECRET=<Client secret for that same app>
 SCOPES=read_discounts,read_orders,read_products,read_themes,write_discounts
@@ -17,7 +17,7 @@ Mount a Railway volume at `/data` and use one replica with this SQLite schema. A
 
 Both Shopify TOML files currently identify client ID `6768c8ee8bcc15436a4881b9250a8860`. Railway credentials must belong to that app. If production uses a separate app, update its config and credentials together. Never paste the secret into source files or logs.
 
-Release the Shopify configuration with `npm run deploy` after deploying the Railway code. This is a separate deployment: Railway does not update Shopify's URLs or scopes. Verify the released app URL equals `SHOPIFY_APP_URL` and the allowed callback is `https://discount-bundle-production.up.railway.app/auth/callback`. Automatic development URL updates are disabled in these production configurations; use a separate app/config for CLI development.
+Release the Shopify configuration with `npm run deploy` after deploying the Railway code. This is a separate deployment: Railway does not update Shopify's URLs or scopes. Verify the released app URL equals `SHOPIFY_APP_URL` and the allowed callback is `https://bundle-pack-3-for-999-production.up.railway.app/auth/callback`. Automatic development URL updates are disabled in these production configurations; use a separate app/config for CLI development.
 
 Open the installed app from the live store's Shopify Admin. Check initial dashboard load, navigation after more than a minute, and reopening after a Railway restart. Verify quantity offer actions and the existing billing return flow. These authenticated checks require access to the live store.
 

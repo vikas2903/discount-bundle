@@ -37,6 +37,9 @@ query CartInput($selectedCollectionIds: [ID!]) {
     volumeConfig: metafield(namespace: "$app:volume-discount", key: "function-configuration") {
       value
     }
+    freeGiftConfig: metafield(namespace: "$app:free-gift", key: "function-configuration") {
+      value
+    }
     functionConfig: metafield( namespace:"$app:bundle-pack-3-for-999",key:"function-configuration"){
       value
     }

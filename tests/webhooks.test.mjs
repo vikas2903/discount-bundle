@@ -106,3 +106,23 @@ test("a verified order webhook delegates only its parsed payload to the analytic
     payload: { id: 123, current_total_price: "499.00" },
   }]);
 });
+
+test("an analytics storage failure does not fail a verified order delivery", async () => {
+  const { action, logs } = fixture("orders/updated", {
+    continueOnPayloadError: true,
+    onPayload: async () => {
+      const error = new Error("database unavailable");
+      error.code = "P2021";
+      throw error;
+    },
+  });
+  const body = JSON.stringify({ id: 123, customer: { email: "private@example.com" } });
+
+  const response = await action({ request: request("orders/updated", { body }) });
+
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "ok");
+  assert.equal(logs.some(([message]) => message === "[webhook] Payload processing failed after verification"), true);
+  assert.equal(JSON.stringify(logs).includes("private@example.com"), false);
+  assert.equal(logs.at(-1)[1].reason, "acknowledged");
+});

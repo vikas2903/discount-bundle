@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { createServer } from "vite";
 
-test("all six route modules acknowledge signed deliveries without database or API dependencies", async () => {
+test("stateless webhook routes acknowledge signed deliveries without database or API dependencies", async () => {
   process.env.SHOPIFY_API_SECRET = "integration-test-secret";
   process.env.SHOPIFY_WEBHOOK_SECRET = "different-secret-must-not-be-used";
   delete process.env.DATABASE_URL;
@@ -28,9 +28,6 @@ test("all six route modules acknowledge signed deliveries without database or AP
       "app.scopes_update": ["app/scopes_update"],
       "app.uninstalled": ["app/uninstalled"],
       "customers.data_request": ["customers/data_request"],
-      "customers.redact": ["customers/redact"],
-      "shop.redact": ["shop/redact"],
-      compliance: ["customers/data_request", "customers/redact", "shop/redact"],
     };
     for (const [route, topics] of Object.entries(routes)) {
       const module = await server.ssrLoadModule(`/app/routes/webhooks.${route}.jsx`);
