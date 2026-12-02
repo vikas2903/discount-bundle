@@ -15,6 +15,11 @@ export async function getDiscountCodeConflict(admin, code) {
       query ExistingDiscountCode($code: String!) {
         codeDiscountNodeByCode(code: $code) {
           id
+          codeDiscount {
+            ... on DiscountCodeBasic {
+              tags
+            }
+          }
         }
       }`,
     { variables: { code: normalizedCode } },
@@ -24,6 +29,7 @@ export async function getDiscountCodeConflict(admin, code) {
   return {
     id: responseJson.data?.codeDiscountNodeByCode?.id || null,
     exists: Boolean(responseJson.data?.codeDiscountNodeByCode?.id),
+    tags: responseJson.data?.codeDiscountNodeByCode?.codeDiscount?.tags || [],
     graphqlErrors: responseJson.errors || [],
   };
 }

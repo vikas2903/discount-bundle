@@ -38,6 +38,7 @@ export default function App() {
   const dashboardHref = buildEmbeddedHref(DASHBOARD_HOME_PATH, search, shop);
   const analyticsHref = buildEmbeddedHref("/app/analytics", search, shop);
   const volumeDiscountsHref = buildEmbeddedHref("/app/volume_discounts", search, shop);
+  const postPurchaseRewardsHref = buildEmbeddedHref("/app/post_purchase_rewards", search, shop);
   const bundleOffersHref = buildEmbeddedHref(
     plan.isPro ? "/app/disocunt_bundle" : "/app/billing",
     search,
@@ -53,6 +54,7 @@ export default function App() {
         <s-link href={dashboardHref} rel="home">Dashboard</s-link>
         <s-link href={analyticsHref}>Analytics</s-link>
         <s-link href={volumeDiscountsHref}>Quantity offers</s-link>
+        <s-link href={postPurchaseRewardsHref}>Post-purchase rewards</s-link>
         <s-link href={bundleOffersHref}> Bundle offers {plan.isPro ? "" : "(Pro)"}</s-link>
         <s-link href={storefrontSetupHref}>Website Template Setup</s-link>
         {/* <s-link href="/app/flatoff_disocunt">Simple sale {plan.isPro ? "" : "(Pro)"}</s-link> */}

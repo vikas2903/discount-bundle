@@ -25,7 +25,9 @@ const shopify = shopifyApp({
   logger: authLogger,
   apiKey: process.env.SHOPIFY_API_KEY.trim(),
   apiSecretKey: process.env.SHOPIFY_API_SECRET.trim(),
-  apiVersion: ApiVersion.October25,
+  // Reward-code tagging relies on the current discount API schema. Keep this
+  // aligned with the API version declared in the Shopify app configuration.
+  apiVersion: ApiVersion.July26,
   scopes: process.env.SCOPES?.split(",").map((scope) => scope.trim()).filter(Boolean),
   appUrl: getAppUrl(),
   authPathPrefix: "/auth",

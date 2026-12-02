@@ -2,7 +2,7 @@
 
 client_id = "6768c8ee8bcc15436a4881b9250a8860"
 name = "Discount Bundle App"
-application_url = "https://discount-bundle-production.up.railway.app"
+application_url = "https://bundle-pack-3-for-999-production.up.railway.app"
 embedded = true
 
 [build]
@@ -49,5 +49,5 @@ direct_api_mode = "online"
 
 [auth]
 redirect_urls = [
-  "https://discount-bundle-production.up.railway.app/auth/callback"
+  "https://bundle-pack-3-for-999-production.up.railway.app/auth/callback"
 ]
