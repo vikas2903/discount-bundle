@@ -26,7 +26,7 @@ export async function enqueuePostPurchaseReward({ shop, payload }) {
   // Wait for orders/updated to enqueue a paid-order campaign. Otherwise a
   // pending order could be permanently skipped before payment settles.
   if (config.requirePaidOrder && !paid) return;
-  await jobs.updateOne({ shop, campaignId: campaign.id, shopifyOrderId: id }, { $setOnInsert: { id: randomUUID(), shop, campaignId: campaign.id, shopifyOrderId: id, status: "PENDING", attempts: 0, nextAttemptAt: new Date(), createdAt: new Date(), updatedAt: new Date() }, $set: { updatedAt: new Date() } }, { upsert: true });
+  await jobs.updateOne({ shop, campaignId: campaign.id, shopifyOrderId: id }, { $setOnInsert: { id: randomUUID(), shop, campaignId: campaign.id, shopifyOrderId: id, status: "PENDING", attempts: 0, nextAttemptAt: new Date(), createdAt: new Date() }, $set: { updatedAt: new Date() } }, { upsert: true });
 }
 
 export async function listRewardActivity(shop, take = 50) { const { jobs, rewards } = await rewardCollections(); const [campaign, rewardRows, jobRows] = await Promise.all([getRewardCampaign(shop), rewards.find({ shop }).sort({ createdAt: -1 }).limit(take).toArray(), jobs.find({ shop }).sort({ updatedAt: -1 }).limit(10).toArray()]); return { campaign, rewards: rewardRows.map(stripId), jobs: jobRows.map(stripId) }; }
