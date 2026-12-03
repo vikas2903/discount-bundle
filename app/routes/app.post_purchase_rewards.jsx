@@ -11,101 +11,78 @@ export const loader = async ({ request }) => {
   const activity = await listRewardActivity(session.shop);
   return {
     campaign: activity.campaign?.config || (await getRewardCampaign(session.shop))?.config || DEFAULT_REWARD_CAMPAIGN,
-    rewards: activity.rewards,
-    jobs: activity.jobs,
-    appEmailConfigured: isAppEmailConfigured(),
-    loadError: null,
+    rewards: activity.rewards, jobs: activity.jobs, appEmailConfigured: isAppEmailConfigured(),
   };
 };
 
 export const action = async ({ request }) => {
   const { session } = await authenticate.admin(request);
-  const form = await request.formData();
-  const config = normalizeRewardCampaign(JSON.parse(String(form.get("config") || "{}")));
+  const config = normalizeRewardCampaign(JSON.parse(String((await request.formData()).get("config") || "{}")));
   const errors = validateRewardCampaign(config);
   if (errors.length) return { ok: false, errors, config };
-  try {
-    await saveRewardCampaign(session.shop, config);
-    return { ok: true, config };
-  } catch (error) {
-    return { ok: false, errors: [error instanceof Error ? error.message : String(error)], config };
-  }
+  try { await saveRewardCampaign(session.shop, config); return { ok: true, config }; }
+  catch (error) { return { ok: false, errors: [error instanceof Error ? error.message : String(error)], config }; }
 };
 
 export default function PostPurchaseRewardsPage() {
-  const { campaign, rewards, jobs, appEmailConfigured, loadError } = useLoaderData();
-  const fetcher = useFetcher();
-  const shopify = useAppBridge();
+  const { campaign, rewards, jobs, appEmailConfigured } = useLoaderData();
+  const fetcher = useFetcher(); const shopify = useAppBridge();
   const [form, setForm] = useState(() => normalizeRewardCampaign(campaign));
-  const [selectedTargetLabels, setSelectedTargetLabels] = useState([]);
+  const [labels, setLabels] = useState([]);
+  useEffect(() => { if (fetcher.data?.ok) { setForm(normalizeRewardCampaign(fetcher.data.config)); shopify.toast.show("Reward automation saved"); } }, [fetcher.data, shopify]);
   const errors = fetcher.data?.errors || [];
-  useEffect(() => { if (fetcher.data?.ok) shopify.toast.show("Post-purchase rewards saved"); }, [fetcher.data, shopify]);
   const selectedIds = form.targetMode === "collections" ? form.targetCollectionIds : form.targetProductIds;
-  const setSelectedIds = (ids) => setForm((current) => current.targetMode === "collections" ? { ...current, targetCollectionIds: ids } : { ...current, targetProductIds: ids });
-  const openTargetPicker = async () => {
+  const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const issued = useMemo(() => rewards.filter((reward) => reward.status === "ISSUED").length, [rewards]);
+  const redeemed = useMemo(() => rewards.filter((reward) => reward.status === "REDEEMED").length, [rewards]);
+  const chooseTargets = async () => {
     const type = form.targetMode === "collections" ? "collection" : "product";
-    const selected = await shopify.resourcePicker({
-      type, action: "select", multiple: true,
-      selectionIds: selectedIds.map((id) => ({ id })),
-      filter: type === "product" ? { draft: false, archived: false } : undefined,
-    });
-    if (!selected) return;
-    setSelectedIds(selected.map((item) => item.id));
-    setSelectedTargetLabels(selected.map((item) => item.title || item.handle || item.id));
+    const chosen = await shopify.resourcePicker({ type, action: "select", multiple: true, selectionIds: selectedIds.map((id) => ({ id })), filter: type === "product" ? { draft: false, archived: false } : undefined });
+    if (!chosen) return;
+    const ids = chosen.map((item) => item.id);
+    update(form.targetMode === "collections" ? "targetCollectionIds" : "targetProductIds", ids);
+    setLabels(chosen.map((item) => item.title || item.handle || item.id));
   };
-  const summary = useMemo(() => `${rewards.filter((reward) => reward.status === "ISSUED").length} issued · ${rewards.filter((reward) => reward.status === "REDEEMED").length} redeemed`, [rewards]);
-  const deliveryReady = appEmailConfigured;
-  const targetSummary = form.targetMode === "all" ? "All products" : `${selectedIds.length} ${form.targetMode}`;
+  const setMode = (mode) => { update("targetMode", mode); setLabels([]); };
+  const targetText = form.targetMode === "all" ? "All products" : `${selectedIds.length} ${form.targetMode}`;
+  const ready = appEmailConfigured;
 
-  return <s-page heading="Post-purchase rewards">
-    <div style={wrap}>
-      <div style={hero}><div><span style={eyebrow}>Retention automation</span><h1 style={title}>Turn each purchase into the next one</h1><p style={copy}>After a qualifying paid order, the app creates a one-use customer-bound Shopify code and emails it. {summary}</p></div><span style={form.enabled ? livePill : pausePill}>{form.enabled ? "Live" : "Paused"}</span></div>
-      <section style={dashboardPanel}><div style={dashboardHead}><div><span style={eyebrowDark}>Saved configuration</span><h2 style={dashboardTitle}>Reward automation status</h2></div><span style={deliveryReady ? connectedPill : needsSetupPill}>{deliveryReady ? "Email connected" : "Email setup needed"}</span></div><div style={dashboardGrid}>
-        <DashboardCard label="Automation" value={form.enabled ? "Live" : "Paused"} detail={form.enabled ? "Eligible paid orders are watched" : "Turn this on to start rewards"} success={form.enabled} />
-        <DashboardCard label="Reward" value={`${form.discountPercentage}% off`} detail={`Valid for ${form.validForDays} days`} />
-        <DashboardCard label="Applies to" value={targetSummary} detail={form.targetMode === "all" ? "No catalog restriction" : "Chosen in Shopify picker"} />
-        <DashboardCard label="Email delivery" value={deliveryReady ? "Ready" : "Not ready"} detail={deliveryReady ? "Sent securely by the app" : "App email provider needs setup"} success={deliveryReady} />
-      </div><p style={dashboardHelp}>{rewards.length ? "Rewards and redemptions are shown below." : "No reward has been issued yet. Place a paid test order after saving, then run the reward worker."}</p></section>
-      {loadError ? <s-banner tone="critical"><s-paragraph>{loadError}</s-paragraph></s-banner> : null}
-      {errors.length ? <s-banner tone="critical"><s-paragraph>{errors.join(" ")}</s-paragraph></s-banner> : null}
-      <fetcher.Form method="post" onSubmit={(event) => { const input = event.currentTarget.querySelector('input[name="config"]'); if (input) input.value = JSON.stringify(form); }}>
-        <input type="hidden" name="config" />
-        <section style={panel}><h2 style={heading}>Reward rules</h2><div style={grid}>
-          <label style={field}><span>Enable rewards</span><input type="checkbox" checked={form.enabled} onChange={(event) => setForm({ ...form, enabled: event.target.checked })} /></label>
-          <label style={field}><span>Discount percentage</span><input type="number" min="1" max="100" step="0.01" value={form.discountPercentage} onChange={(event) => setForm({ ...form, discountPercentage: event.target.value })} /></label>
-          <label style={field}><span>Code prefix</span><input value={form.codePrefix} maxLength="12" onChange={(event) => setForm({ ...form, codePrefix: event.target.value })} /><small>Unique suffixes are added automatically.</small></label>
-          <label style={field}><span>Code valid for (days)</span><input type="number" min="1" max="365" value={form.validForDays} onChange={(event) => setForm({ ...form, validForDays: event.target.value })} /></label>
-          <label style={field}><span>Generate only after paid orders</span><input type="checkbox" checked={form.requirePaidOrder} onChange={(event) => setForm({ ...form, requirePaidOrder: event.target.checked })} /></label>
-          <label style={field}><span>Reward again when this code is redeemed</span><input type="checkbox" checked={form.repeatAfterRewardRedemption} onChange={(event) => setForm({ ...form, repeatAfterRewardRedemption: event.target.checked })} /></label>
-        </div></section>
-        <section style={panel}><h2 style={heading}>Where the next-purchase discount applies</h2><div style={radioRow}>{[["all", "All products"], ["products", "Specific products"], ["collections", "Specific collections"]].map(([mode, label]) => <label key={mode} style={radio}><input type="radio" checked={form.targetMode === mode} onChange={() => { setForm({ ...form, targetMode: mode }); setSelectedTargetLabels([]); }} /> {label}</label>)}</div>
-          {form.targetMode !== "all" ? <div style={targetPicker}><div><strong>Select {form.targetMode}</strong><p style={muted}>Search your Shopify catalog and choose one or more {form.targetMode}.</p></div><button type="button" style={pickerButton} onClick={openTargetPicker}>{selectedIds.length ? `Edit ${selectedIds.length} selected` : `Choose ${form.targetMode}`}</button>{selectedIds.length ? <div style={selectedTargets}>{(selectedTargetLabels.length ? selectedTargetLabels : selectedIds).slice(0, 5).map((label) => <span key={label} style={targetPill}>{label}</span>)}{selectedIds.length > 5 ? <span style={targetPill}>+{selectedIds.length - 5} more</span> : null}</div> : null}</div> : null}
-        </section>
-        <section style={panel}><h2 style={heading}>App-managed email delivery</h2><p style={muted}>The app sends each reward from its verified sender. Merchants do not need Gmail, an SMTP host, or an app password.</p></section>
-        <div style={notice}><strong>Store-specific email:</strong> each message uses the merchant’s store name and has a button that opens that store with the customer’s unique discount code already applied. Customer email is used only to deliver the reward and is not stored.</div>
-        <button type="submit" style={primary} disabled={fetcher.state !== "idle"}>{fetcher.state === "idle" ? "Save reward automation" : "Saving…"}</button>
-      </fetcher.Form>
-      <section style={panel}><h2 style={heading}>Recent rewards</h2>{rewards.length ? <div style={tableWrap}><table style={table}><thead><tr><th>Code</th><th>Status</th><th>Email</th><th>Created</th></tr></thead><tbody>{rewards.map((reward) => <tr key={reward.id}><td><code>{reward.discountCode}</code></td><td>{reward.status}</td><td>{reward.emailStatus}</td><td>{new Date(reward.createdAt).toLocaleString()}</td></tr>)}</tbody></table></div> : <div style={emptyState}><strong>No rewards have been created yet</strong><span>Save the setup, complete a paid test order, then trigger the reward worker. The issued code will appear here.</span></div>}</section>
-      {jobs.some((job) => ["FAILED", "WAITING_FOR_APP_EMAIL_CONFIGURATION"].includes(job.status)) ? <s-banner tone="warning"><s-paragraph>Some queued rewards need attention. Your app administrator must configure the shared email provider, then trigger the secure worker route again. Latest reason: {jobs.find((job) => job.lastError)?.lastError || "See recent jobs."}</s-paragraph></s-banner> : null}
-    </div>
-  </s-page>;
+  return <s-page><div style={styles.wrap}>
+    <header style={{ ...styles.header, alignItems: "flex-start" }}>
+      <div><span style={styles.eyebrow}>Customer retention</span><h1 style={styles.title}>Post-purchase rewards</h1><p style={styles.subtitle}>Send each eligible customer a unique discount for their next purchase.</p></div>
+      <div style={{ ...styles.statuses, alignItems: "flex-start" }}><Badge good={form.enabled}>{form.enabled ? "Automation live" : "Automation paused"}</Badge><Badge good={ready}>{ready ? "Email ready" : "Email setup needed"}</Badge></div>
+    </header>
+    <section style={styles.journey}><strong>How it works</strong><span style={styles.journeyCopy}>A simple, automatic journey after every eligible paid order.</span><div style={styles.steps}>{[["1", "Order placed"], ["2", "Code created"], ["3", "Email delivered"], ["4", "Next purchase rewarded"]].map(([number, text]) => <div key={number} style={styles.step}><b style={styles.number}>{number}</b>{text}</div>)}</div></section>
+    <section style={styles.card}><div style={styles.cardHeader}><div><span style={styles.eyebrow}>Automation overview</span><h2 style={styles.heading}>Your current reward setup</h2></div><span style={styles.counter}>{issued} issued · {redeemed} redeemed</span></div><div style={styles.metrics}>
+      <Metric label="Status" value={form.enabled ? "Live" : "Paused"} detail={form.enabled ? "Eligible orders are rewarded" : "Enable and save to start"} good={form.enabled}/>
+      <Metric label="Offer" value={`${form.discountPercentage}% off`} detail={`Valid for ${form.validForDays} days`}/><Metric label="Eligible items" value={targetText} detail={form.targetMode === "all" ? "Store-wide" : "Chosen in Shopify"}/><Metric label="Email delivery" value={ready ? "Ready" : "Unavailable"} detail={ready ? "Sent by the app" : "App setup is required"} good={ready}/>
+    </div></section>
+    {errors.length ? <s-banner tone="critical"><s-paragraph>{errors.join(" ")}</s-paragraph></s-banner> : null}
+    <fetcher.Form method="post" onSubmit={(event) => { event.currentTarget.elements.config.value = JSON.stringify(form); }}><input type="hidden" name="config" />
+      <section style={styles.card}><SectionTitle step="1. Configure the reward" title="Reward rules" text="Choose the offer a customer receives after an eligible order."/><div style={styles.grid}>
+        <Toggle checked={form.enabled} onChange={(value) => update("enabled", value)} title="Enable rewards" text="Start sending rewards after eligible orders."/>
+        <Field label="Discount percentage" help="Enter 10 for a 10% discount."><input style={styles.input} type="number" min="1" max="100" step="0.01" value={form.discountPercentage} onChange={(e) => update("discountPercentage", e.target.value)}/></Field>
+        <Field label="Code prefix" help="A unique suffix is added automatically."><input style={styles.input} maxLength="12" value={form.codePrefix} onChange={(e) => update("codePrefix", e.target.value.toUpperCase())}/></Field>
+        <Field label="Code valid for" help="The customer cannot use the code after this time."><div style={styles.inputGroup}><input style={{ ...styles.input, borderRadius: "6px 0 0 6px" }} type="number" min="1" max="365" value={form.validForDays} onChange={(e) => update("validForDays", e.target.value)}/><span style={styles.suffix}>days</span></div></Field>
+        <Toggle checked={form.requirePaidOrder} onChange={(value) => update("requirePaidOrder", value)} title="Paid orders only" text="Wait until payment is confirmed."/>
+        <Toggle checked={form.repeatAfterRewardRedemption} onChange={(value) => update("repeatAfterRewardRedemption", value)} title="Reward the next purchase" text="Send another code when this code is redeemed."/>
+      </div></section>
+      <section style={styles.card}><SectionTitle step="2. Choose eligible products" title="Where can customers use this reward?" text="Every code is limited to the customer who earned it."/><div style={styles.options}>{[["all", "All products", "Use the code anywhere in your store."], ["products", "Specific products", "Choose individual products from Shopify."], ["collections", "Specific collections", "Choose collections from Shopify."]].map(([mode, title, text]) => <label key={mode} style={{ ...styles.option, ...(form.targetMode === mode ? styles.optionSelected : {}) }}><input type="radio" checked={form.targetMode === mode} onChange={() => setMode(mode)}/><span><strong>{title}</strong><small>{text}</small></span></label>)}</div>
+      {form.targetMode !== "all" ? <div style={styles.picker}><div><strong>Select {form.targetMode}</strong><p style={styles.help}>Use Shopify’s picker to choose one or more {form.targetMode}.</p></div><button type="button" style={styles.secondary} onClick={chooseTargets}>{selectedIds.length ? `Edit selection (${selectedIds.length})` : `Choose ${form.targetMode}`}</button>{selectedIds.length ? <div style={styles.pills}>{(labels.length ? labels : selectedIds).slice(0, 5).map((label) => <span key={label} style={styles.pill}>{label}</span>)}{selectedIds.length > 5 ? <span style={styles.pill}>+{selectedIds.length - 5} more</span> : null}</div> : <span style={styles.empty}>No {form.targetMode} selected yet.</span>}</div> : null}</section>
+      <section style={styles.delivery}><span style={styles.emailIcon}>✉</span><div style={{ flex: 1 }}><h2 style={styles.heading}>Email delivery is handled by the app</h2><p style={styles.help}>The app emails the customer their personal code and discount details. Your store contact email receives a copy. No email credentials are needed on this page.</p></div><Badge good={ready}>{ready ? "Ready" : "Unavailable"}</Badge></section>
+      <div style={styles.save}><span>Save your changes to update this automation.</span><button type="submit" style={styles.primary} disabled={fetcher.state !== "idle"}>{fetcher.state === "idle" ? "Save changes" : "Saving…"}</button></div>
+    </fetcher.Form>
+    <section style={styles.card}><div style={styles.cardHeader}><div><span style={styles.eyebrow}>Activity</span><h2 style={styles.heading}>Recent rewards</h2></div><span style={styles.counter}>{issued} issued · {redeemed} redeemed</span></div>{rewards.length ? <div style={styles.tableWrap}><table style={styles.table}><thead><tr><th>Code</th><th>Status</th><th>Email</th><th>Created</th></tr></thead><tbody>{rewards.map((reward) => <tr key={reward.id}><td><code style={styles.code}>{reward.discountCode}</code></td><td><Badge good={reward.status === "REDEEMED"}>{reward.status}</Badge></td><td>{reward.emailStatus}</td><td>{new Date(reward.createdAt).toLocaleString()}</td></tr>)}</tbody></table></div> : <div style={styles.emptyState}><strong>No rewards issued yet</strong><span>When an eligible customer completes a paid order, their reward will appear here.</span></div>}</section>
+    {jobs.some((job) => ["FAILED", "WAITING_FOR_APP_EMAIL_CONFIGURATION"].includes(job.status)) ? <s-banner tone="warning"><s-paragraph>Some reward emails need attention. Latest reason: {jobs.find((job) => job.lastError)?.lastError || "See recent jobs."}</s-paragraph></s-banner> : null}
+  </div></s-page>;
 }
 
-function DashboardCard({ label, value, detail, success = false }) { return <div style={dashboardCard}><span style={dashboardLabel}>{label}</span><strong style={{ ...dashboardValue, color: success ? "#047857" : "#0f172a" }}>{value}</strong><small style={dashboardDetail}>{detail}</small></div>; }
+function Badge({ good, children }) { return <span style={{ ...styles.badge, display: "inline-flex", alignSelf: "flex-start", alignItems: "center", width: "fit-content", minHeight: "auto", boxSizing: "border-box", lineHeight: 1.2, ...(good ? styles.badgeGood : styles.badgeWarning) }}>{children}</span>; }
+function Metric({ label, value, detail, good }) { return <div style={styles.metric}><small>{label}</small><strong style={{ color: good ? "#047857" : "#172554" }}>{value}</strong><span>{detail}</span></div>; }
+function SectionTitle({ step, title, text }) { return <div style={styles.sectionTitle}><span style={styles.eyebrow}>{step}</span><h2 style={styles.heading}>{title}</h2><p style={styles.help}>{text}</p></div>; }
+function Field({ label, help, children }) { return <label style={styles.field}><span>{label}</span>{children}<small>{help}</small></label>; }
+function Toggle({ checked, onChange, title, text }) { return <label style={styles.toggle}><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)}/><span><strong>{title}</strong><small>{text}</small></span></label>; }
 
-const wrap = { maxWidth: "72rem", margin: "0 auto", display: "grid", gap: "1rem", paddingBottom: "2rem" };
-const dashboardPanel = { background: "#fff", border: "1px solid #dbe4f0", borderRadius: "14px", padding: "1.25rem", boxShadow: "0 1px 2px rgba(15,23,42,.04)" };
-const dashboardHead = { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "1rem", flexWrap: "wrap", marginBottom: "1rem" };
-const eyebrowDark = { color: "#0f766e", fontWeight: 800, fontSize: ".7rem", letterSpacing: ".08em", textTransform: "uppercase" };
-const dashboardTitle = { margin: ".25rem 0 0", color: "#0f172a", fontSize: "1.2rem" };
-const dashboardGrid = { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(12rem,1fr))", gap: ".75rem" };
-const dashboardCard = { display: "grid", gap: ".3rem", minHeight: "5.75rem", padding: ".9rem", border: "1px solid #e2e8f0", borderRadius: "10px", background: "#f8fafc" };
-const dashboardLabel = { color: "#64748b", fontSize: ".78rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em" };
-const dashboardValue = { fontSize: "1rem" }; const dashboardDetail = { color: "#64748b", fontSize: ".78rem", lineHeight: 1.35 };
-const connectedPill = { padding: ".35rem .65rem", borderRadius: "999px", background: "#dcfce7", color: "#166534", fontWeight: 700, fontSize: ".82rem" };
-const needsSetupPill = { ...connectedPill, background: "#fef3c7", color: "#92400e" }; const dashboardHelp = { margin: "1rem 0 0", color: "#475569", fontSize: ".88rem" };
-const emptyState = { display: "grid", gap: ".4rem", padding: "1rem", border: "1px dashed #cbd5e1", borderRadius: "8px", color: "#64748b", lineHeight: 1.5 };
-const hero = { display: "flex", justifyContent: "space-between", alignItems: "start", gap: "1rem", padding: "1.6rem", color: "#fff", borderRadius: "16px", background: "linear-gradient(125deg,#172554,#0f766e)", flexWrap: "wrap" };
-const eyebrow = { color: "#a7f3d0", textTransform: "uppercase", fontWeight: 700, fontSize: ".72rem", letterSpacing: ".08em" };
-const title = { fontSize: "1.8rem", margin: ".35rem 0" }; const copy = { margin: 0, color: "#64748b", lineHeight: 1.5 }; const livePill = { padding: ".3rem .65rem", borderRadius: "999px", background: "#dcfce7", color: "#166534", fontWeight: 700 }; const pausePill = { ...livePill, background: "#e2e8f0", color: "#475569" };
-const panel = { background: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px", padding: "1.25rem", marginBottom: "1rem" }; const heading = { margin: "0 0 1rem", color: "#0f172a", fontSize: "1.05rem" }; const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(15rem,1fr))", gap: "1rem" }; const field = { display: "grid", gap: ".4rem", color: "#334155", fontWeight: 600, fontSize: ".9rem" }; const radioRow = { display: "flex", flexWrap: "wrap", gap: "1rem" }; const radio = { color: "#334155" }; const targetPicker = { display: "grid", gap: ".75rem", marginTop: "1rem", padding: "1rem", border: "1px solid #dbe4f0", borderRadius: "10px", background: "#f8fafc" }; const pickerButton = { width: "fit-content", border: "1px solid #0f766e", borderRadius: "8px", padding: ".65rem .85rem", background: "#f0fdfa", color: "#115e59", fontWeight: 700, cursor: "pointer" }; const selectedTargets = { display: "flex", flexWrap: "wrap", gap: ".4rem" }; const targetPill = { padding: ".3rem .55rem", borderRadius: "999px", background: "#e2e8f0", color: "#334155", fontSize: ".8rem" }; const muted = { margin: ".3rem 0 0", color: "#64748b", fontSize: ".9rem" }; const primary = { border: 0, borderRadius: "8px", padding: ".72rem 1rem", background: "#0f766e", color: "#fff", fontWeight: 700, cursor: "pointer" }; const notice = { padding: ".9rem", margin: "0 0 1rem", borderRadius: "8px", background: "#eff6ff", color: "#1e3a5f", fontSize: ".9rem" }; const tableWrap = { overflowX: "auto" }; const table = { width: "100%", borderCollapse: "collapse", textAlign: "left" };
+const styles = {
+  wrap:{maxWidth:"72rem",margin:"0 auto",display:"grid",gap:"1rem",paddingBottom:"2rem"},header:{display:"flex",justifyContent:"space-between",gap:"1rem",flexWrap:"wrap",paddingTop:".5rem"},eyebrow:{display:"block",color:"#008060",fontSize:".72rem",fontWeight:800,letterSpacing:".08em",textTransform:"uppercase"},title:{margin:".25rem 0 0",fontSize:"1.75rem",color:"#172554"},subtitle:{margin:".35rem 0 0",color:"#5c6b7a"},statuses:{display:"flex",gap:".5rem",flexWrap:"wrap"},badge:{display:"inline-block",padding:".32rem .62rem",borderRadius:"999px",fontWeight:700,fontSize:".8rem",whiteSpace:"nowrap"},badgeGood:{background:"#dcfce7",color:"#166534"},badgeWarning:{background:"#fff4ce",color:"#8a6116"},journey:{padding:"1rem 1.1rem",border:"1px solid #c9e6dc",borderRadius:"12px",background:"#f0fdf7",color:"#245141"},journeyCopy:{display:"block",fontSize:".9rem",marginTop:".15rem"},steps:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(12rem,1fr))",gap:".65rem",marginTop:".85rem"},step:{display:"flex",alignItems:"center",gap:".55rem",fontSize:".88rem",fontWeight:650},number:{display:"grid",placeItems:"center",width:"1.5rem",height:"1.5rem",borderRadius:"50%",background:"#008060",color:"white",fontSize:".75rem"},card:{padding:"1.1rem",border:"1px solid #d9e2ea",borderRadius:"12px",background:"#fff"},cardHeader:{display:"flex",justifyContent:"space-between",gap:"1rem",alignItems:"start",marginBottom:"1rem"},heading:{margin:".2rem 0 0",fontSize:"1.08rem",color:"#172554"},counter:{padding:".3rem .55rem",borderRadius:"999px",background:"#f1f5f9",color:"#475569",fontSize:".8rem",whiteSpace:"nowrap"},metrics:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(12rem,1fr))",gap:".75rem"},metric:{display:"grid",gap:".3rem",minHeight:"5.5rem",padding:".85rem",border:"1px solid #e2e8f0",borderRadius:"8px",background:"#fbfcfd",color:"#64748b"},grid:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(15rem,1fr))",gap:".8rem"},sectionTitle:{marginBottom:"1rem"},help:{margin:".3rem 0 0",color:"#64748b",fontSize:".9rem",lineHeight:1.45},field:{display:"grid",gap:".4rem",color:"#334155",fontWeight:650,fontSize:".9rem"},input:{boxSizing:"border-box",width:"100%",minHeight:"2.5rem",border:"1px solid #aebbc8",borderRadius:"6px",padding:".5rem .6rem",font:"inherit"},inputGroup:{display:"flex"},suffix:{display:"grid",placeItems:"center",padding:"0 .7rem",border:"1px solid #aebbc8",borderLeft:0,borderRadius:"0 6px 6px 0",background:"#f8fafc",fontWeight:500,color:"#475569"},toggle:{display:"flex",alignItems:"start",gap:".65rem",padding:".85rem",border:"1px solid #e2e8f0",borderRadius:"8px",cursor:"pointer",color:"#334155"},options:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(13rem,1fr))",gap:".65rem"},option:{display:"flex",gap:".6rem",alignItems:"start",padding:".8rem",border:"1px solid #d7e0e8",borderRadius:"8px",cursor:"pointer",color:"#334155"},optionSelected:{borderColor:"#008060",background:"#f0fdf7",boxShadow:"inset 0 0 0 1px #008060"},picker:{display:"grid",gap:".75rem",marginTop:"1rem",padding:"1rem",border:"1px solid #c9e6dc",borderRadius:"8px",background:"#f7fcfa"},secondary:{width:"fit-content",border:"1px solid #008060",borderRadius:"6px",padding:".6rem .8rem",background:"white",color:"#006e52",fontWeight:700,cursor:"pointer"},pills:{display:"flex",gap:".4rem",flexWrap:"wrap"},pill:{padding:".3rem .55rem",borderRadius:"999px",background:"#e3f4ed",color:"#165b47",fontSize:".8rem"},empty:{color:"#64748b",fontSize:".85rem"},delivery:{display:"flex",alignItems:"start",gap:".8rem",padding:"1rem",border:"1px solid #d8e6ff",borderRadius:"10px",background:"#f6f9ff",flexWrap:"wrap"},emailIcon:{display:"grid",placeItems:"center",width:"2.25rem",height:"2.25rem",borderRadius:"8px",background:"#dbeafe",color:"#1d4ed8"},save:{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"1rem",padding:".85rem 1rem",border:"1px solid #d9e2ea",borderRadius:"10px",background:"white",color:"#64748b",fontSize:".9rem",flexWrap:"wrap"},primary:{border:0,borderRadius:"6px",padding:".68rem 1rem",background:"#008060",color:"white",fontWeight:700,cursor:"pointer"},emptyState:{display:"grid",gap:".4rem",padding:"1rem",border:"1px dashed #cbd5e1",borderRadius:"8px",background:"#fbfcfd",color:"#64748b"},tableWrap:{overflowX:"auto"},table:{width:"100%",borderCollapse:"collapse",textAlign:"left",color:"#334155"},code:{padding:".2rem .35rem",borderRadius:"4px",background:"#f1f5f9",color:"#172554"}
+};
