@@ -102,7 +102,18 @@ export function createWebhookAction(topics, {
       }
 
       return finish(200, "acknowledged");
-    } catch {
+    } catch (error) {
+      // Keep enough diagnostic information to repair failed order webhooks
+      // without logging their payload, HMAC, or any credentials.
+      logger.error("[webhook] Request processing failed", {
+        path: new URL(request.url).pathname,
+        webhookId: request.headers.get("X-Shopify-Webhook-Id"),
+        topic,
+        shop,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+        errorCode: typeof error?.code === "string" ? error.code : undefined,
+        errorMessage: error instanceof Error ? error.message.slice(0, 500) : undefined,
+      });
       return finish(500, "request_failed");
     }
   };
