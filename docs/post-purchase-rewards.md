@@ -18,7 +18,7 @@ Secured worker loads the order using that shop's offline access token
 Create a customer-bound, one-use Shopify code (NEXT10-ABC123...)
         |
         v
-Send transactional email through Resend (email is not persisted)
+Send an app-managed transactional email (customer email is not persisted)
         |
         v
 Next order webhook marks the matching code redeemed
@@ -43,13 +43,19 @@ Every generated Shopify code is limited to the customer from the qualifying orde
 1. Set persistent production environment variables:
 
    ```text
-   EMAIL_SETTINGS_ENCRYPTION_KEY=<base64-encoded-32-byte-key>
+   SMTP_HOST=smtp.gmail.com
+   SMTP_PORT=465
+   SMTP_SECURE=true
+   SMTP_USER=<app-email-account>
+   SMTP_PASSWORD=<app-email-app-password>
+   SMTP_FROM_EMAIL=rewards@your-verified-domain.example
+   SMTP_FROM_NAME="Your App Rewards"
    REWARD_JOB_SECRET=<long-random-secret>
    MONGO_DB_URL=mongodb+srv://...
    MONGO_DB_NAME=discount_bundle_rewards
    ```
 
-2. Configure Railway Cron (or another trusted scheduler) to POST once a minute:
+2. Configure Railway Cron (or another trusted scheduler) to POST every five minutes:
 
    ```text
    POST https://your-app.example/jobs/reward-email
@@ -68,6 +74,6 @@ Every generated Shopify code is limited to the customer from the qualifying orde
 
 This feature needs `read_orders` (already declared) and `write_discounts` (already declared). It also reads a customer's email from an order solely to deliver a transactional reward. For a public app, request **Protected customer data** and the **Email** field in the Shopify Dev Dashboard, document the purpose and retention policy, and complete Shopify's required review before enabling this on production stores. Shopify redacts unapproved protected fields, so the worker safely skips an order with no available email.
 
-Each merchant enters their own SMTP host, port, encryption mode, username, app password, and verified sender address in the app. The app encrypts the SMTP password at rest with `EMAIL_SETTINGS_ENCRYPTION_KEY`, never shows it again, and uses that merchant mailbox only for that merchant's customers. The app does not store customer email; its reward records retain only the minimum Shopify customer ID necessary to bind and report on the discount. The existing `customers/redact` and `shop/redact` handlers now remove reward-linked customer data and all shop data, respectively.
+The app owner configures the verified transactional sender once in Railway; merchants never enter Gmail or SMTP credentials. Every reward message contains the customer-only code, its percentage, and expiration date. The Shopify store contact email is included in CC when it is available. The app does not store customer email; its reward records retain only the minimum Shopify customer ID necessary to bind and report on the discount. The existing `customers/redact` and `shop/redact` handlers remove reward-linked customer data and all shop data, respectively.
 
 References: [Shopify protected customer data](https://shopify.dev/docs/apps/launch/protected-customer-data), [DiscountCodeBasicCreate](https://shopify.dev/docs/api/admin-graphql/2026-07/mutations/discountCodeBasicCreate), and [access scopes](https://shopify.dev/docs/apps/build/authentication-authorization/manage-access-scopes).

@@ -3,19 +3,17 @@ import { useFetcher, useLoaderData } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { authenticate } from "../shopify.server";
 import { getRewardCampaign, listRewardActivity, saveRewardCampaign } from "../services/post-purchase-rewards.server";
-import { getMerchantEmailSettings, saveMerchantEmailSettings } from "../services/merchant-email-settings.server.js";
+import { isAppEmailConfigured } from "../services/reward-email.server.js";
 import { DEFAULT_REWARD_CAMPAIGN, normalizeRewardCampaign, validateRewardCampaign } from "../utils/reward-campaign";
 
 export const loader = async ({ request }) => {
   const { session } = await authenticate.admin(request);
-  const [activity, emailSettings] = await Promise.all([
-    listRewardActivity(session.shop), getMerchantEmailSettings(session.shop),
-  ]);
+  const activity = await listRewardActivity(session.shop);
   return {
     campaign: activity.campaign?.config || (await getRewardCampaign(session.shop))?.config || DEFAULT_REWARD_CAMPAIGN,
     rewards: activity.rewards,
     jobs: activity.jobs,
-    emailSettings,
+    appEmailConfigured: isAppEmailConfigured(),
     loadError: null,
   };
 };
@@ -24,28 +22,24 @@ export const action = async ({ request }) => {
   const { session } = await authenticate.admin(request);
   const form = await request.formData();
   const config = normalizeRewardCampaign(JSON.parse(String(form.get("config") || "{}")));
-  const emailConfig = JSON.parse(String(form.get("emailConfig") || "{}"));
   const errors = validateRewardCampaign(config);
   if (errors.length) return { ok: false, errors, config };
   try {
     await saveRewardCampaign(session.shop, config);
-    const savedEmailSettings = await saveMerchantEmailSettings(session.shop, emailConfig);
-    return { ok: true, config, emailSettings: savedEmailSettings };
+    return { ok: true, config };
   } catch (error) {
     return { ok: false, errors: [error instanceof Error ? error.message : String(error)], config };
   }
 };
 
 export default function PostPurchaseRewardsPage() {
-  const { campaign, rewards, jobs, emailSettings, loadError } = useLoaderData();
+  const { campaign, rewards, jobs, appEmailConfigured, loadError } = useLoaderData();
   const fetcher = useFetcher();
   const shopify = useAppBridge();
   const [form, setForm] = useState(() => normalizeRewardCampaign(campaign));
-  const [email, setEmail] = useState(() => ({ enabled: Boolean(emailSettings?.enabled), smtpHost: emailSettings?.smtpHost || "", smtpPort: emailSettings?.smtpPort || 587, smtpSecure: Boolean(emailSettings?.smtpSecure), smtpUsername: emailSettings?.smtpUsername || "", smtpPassword: "", fromName: emailSettings?.fromName || "", fromEmail: emailSettings?.fromEmail || "", replyTo: emailSettings?.replyTo || "" }));
-  const [savedEmailSettings, setSavedEmailSettings] = useState(emailSettings);
   const [selectedTargetLabels, setSelectedTargetLabels] = useState([]);
   const errors = fetcher.data?.errors || [];
-  useEffect(() => { if (fetcher.data?.ok) { setSavedEmailSettings(fetcher.data.emailSettings); shopify.toast.show("Post-purchase rewards saved"); } }, [fetcher.data, shopify]);
+  useEffect(() => { if (fetcher.data?.ok) shopify.toast.show("Post-purchase rewards saved"); }, [fetcher.data, shopify]);
   const selectedIds = form.targetMode === "collections" ? form.targetCollectionIds : form.targetProductIds;
   const setSelectedIds = (ids) => setForm((current) => current.targetMode === "collections" ? { ...current, targetCollectionIds: ids } : { ...current, targetProductIds: ids });
   const openTargetPicker = async () => {
@@ -60,7 +54,7 @@ export default function PostPurchaseRewardsPage() {
     setSelectedTargetLabels(selected.map((item) => item.title || item.handle || item.id));
   };
   const summary = useMemo(() => `${rewards.filter((reward) => reward.status === "ISSUED").length} issued · ${rewards.filter((reward) => reward.status === "REDEEMED").length} redeemed`, [rewards]);
-  const deliveryReady = Boolean(savedEmailSettings?.enabled && savedEmailSettings?.hasPassword);
+  const deliveryReady = appEmailConfigured;
   const targetSummary = form.targetMode === "all" ? "All products" : `${selectedIds.length} ${form.targetMode}`;
 
   return <s-page heading="Post-purchase rewards">
@@ -70,13 +64,12 @@ export default function PostPurchaseRewardsPage() {
         <DashboardCard label="Automation" value={form.enabled ? "Live" : "Paused"} detail={form.enabled ? "Eligible paid orders are watched" : "Turn this on to start rewards"} success={form.enabled} />
         <DashboardCard label="Reward" value={`${form.discountPercentage}% off`} detail={`Valid for ${form.validForDays} days`} />
         <DashboardCard label="Applies to" value={targetSummary} detail={form.targetMode === "all" ? "No catalog restriction" : "Chosen in Shopify picker"} />
-        <DashboardCard label="Email delivery" value={deliveryReady ? "Ready" : "Not ready"} detail={deliveryReady ? `From ${savedEmailSettings.fromEmail}` : "Save a merchant SMTP mailbox"} success={deliveryReady} />
+        <DashboardCard label="Email delivery" value={deliveryReady ? "Ready" : "Not ready"} detail={deliveryReady ? "Sent securely by the app" : "App email provider needs setup"} success={deliveryReady} />
       </div><p style={dashboardHelp}>{rewards.length ? "Rewards and redemptions are shown below." : "No reward has been issued yet. Place a paid test order after saving, then run the reward worker."}</p></section>
       {loadError ? <s-banner tone="critical"><s-paragraph>{loadError}</s-paragraph></s-banner> : null}
       {errors.length ? <s-banner tone="critical"><s-paragraph>{errors.join(" ")}</s-paragraph></s-banner> : null}
-      <fetcher.Form method="post" onSubmit={(event) => { const input = event.currentTarget.querySelector('input[name="config"]'); const emailInput = event.currentTarget.querySelector('input[name="emailConfig"]'); if (input) input.value = JSON.stringify(form); if (emailInput) emailInput.value = JSON.stringify(email); }}>
+      <fetcher.Form method="post" onSubmit={(event) => { const input = event.currentTarget.querySelector('input[name="config"]'); if (input) input.value = JSON.stringify(form); }}>
         <input type="hidden" name="config" />
-        <input type="hidden" name="emailConfig" />
         <section style={panel}><h2 style={heading}>Reward rules</h2><div style={grid}>
           <label style={field}><span>Enable rewards</span><input type="checkbox" checked={form.enabled} onChange={(event) => setForm({ ...form, enabled: event.target.checked })} /></label>
           <label style={field}><span>Discount percentage</span><input type="number" min="1" max="100" step="0.01" value={form.discountPercentage} onChange={(event) => setForm({ ...form, discountPercentage: event.target.value })} /></label>
@@ -88,22 +81,12 @@ export default function PostPurchaseRewardsPage() {
         <section style={panel}><h2 style={heading}>Where the next-purchase discount applies</h2><div style={radioRow}>{[["all", "All products"], ["products", "Specific products"], ["collections", "Specific collections"]].map(([mode, label]) => <label key={mode} style={radio}><input type="radio" checked={form.targetMode === mode} onChange={() => { setForm({ ...form, targetMode: mode }); setSelectedTargetLabels([]); }} /> {label}</label>)}</div>
           {form.targetMode !== "all" ? <div style={targetPicker}><div><strong>Select {form.targetMode}</strong><p style={muted}>Search your Shopify catalog and choose one or more {form.targetMode}.</p></div><button type="button" style={pickerButton} onClick={openTargetPicker}>{selectedIds.length ? `Edit ${selectedIds.length} selected` : `Choose ${form.targetMode}`}</button>{selectedIds.length ? <div style={selectedTargets}>{(selectedTargetLabels.length ? selectedTargetLabels : selectedIds).slice(0, 5).map((label) => <span key={label} style={targetPill}>{label}</span>)}{selectedIds.length > 5 ? <span style={targetPill}>+{selectedIds.length - 5} more</span> : null}</div> : null}</div> : null}
         </section>
-        <section style={panel}><h2 style={heading}>Merchant email (SMTP)</h2><div style={grid}>
-          <label style={field}><span>Use this merchant mailbox</span><input type="checkbox" checked={email.enabled} onChange={(event) => setEmail({ ...email, enabled: event.target.checked })} /></label>
-          <label style={field}><span>SMTP host</span><input value={email.smtpHost} placeholder="smtp.example.com" onChange={(event) => setEmail({ ...email, smtpHost: event.target.value })} /></label>
-          <label style={field}><span>Port</span><input type="number" value={email.smtpPort} onChange={(event) => setEmail({ ...email, smtpPort: event.target.value })} /></label>
-          <label style={field}><span>Secure SMTP (port 465)</span><input type="checkbox" checked={email.smtpSecure} onChange={(event) => setEmail({ ...email, smtpSecure: event.target.checked })} /></label>
-          <label style={field}><span>SMTP username</span><input value={email.smtpUsername} onChange={(event) => setEmail({ ...email, smtpUsername: event.target.value })} /></label>
-          <label style={field}><span>SMTP password / app password</span><input type="password" value={email.smtpPassword} placeholder={savedEmailSettings?.hasPassword ? "Saved — leave blank to keep" : "Required"} onChange={(event) => setEmail({ ...email, smtpPassword: event.target.value })} /></label>
-          <label style={field}><span>Sender email</span><input type="email" value={email.fromEmail} onChange={(event) => setEmail({ ...email, fromEmail: event.target.value })} /></label>
-          <label style={field}><span>Sender name</span><input value={email.fromName} onChange={(event) => setEmail({ ...email, fromName: event.target.value })} /></label>
-          <label style={field}><span>Reply-to email (optional)</span><input type="email" value={email.replyTo} onChange={(event) => setEmail({ ...email, replyTo: event.target.value })} /></label>
-        </div></section>
-        <div style={notice}><strong>Security:</strong> the SMTP password is encrypted before storage and is never displayed again. Customer email is used only as the recipient and is not saved.</div>
+        <section style={panel}><h2 style={heading}>App-managed email delivery</h2><p style={muted}>The app sends each reward from its verified sender. Merchants do not need Gmail, an SMTP host, or an app password.</p></section>
+        <div style={notice}><strong>Store-specific email:</strong> each message uses the merchant’s store name and has a button that opens that store with the customer’s unique discount code already applied. Customer email is used only to deliver the reward and is not stored.</div>
         <button type="submit" style={primary} disabled={fetcher.state !== "idle"}>{fetcher.state === "idle" ? "Save reward automation" : "Saving…"}</button>
       </fetcher.Form>
       <section style={panel}><h2 style={heading}>Recent rewards</h2>{rewards.length ? <div style={tableWrap}><table style={table}><thead><tr><th>Code</th><th>Status</th><th>Email</th><th>Created</th></tr></thead><tbody>{rewards.map((reward) => <tr key={reward.id}><td><code>{reward.discountCode}</code></td><td>{reward.status}</td><td>{reward.emailStatus}</td><td>{new Date(reward.createdAt).toLocaleString()}</td></tr>)}</tbody></table></div> : <div style={emptyState}><strong>No rewards have been created yet</strong><span>Save the setup, complete a paid test order, then trigger the reward worker. The issued code will appear here.</span></div>}</section>
-      {jobs.some((job) => ["FAILED", "WAITING_FOR_EMAIL_CONFIGURATION"].includes(job.status)) ? <s-banner tone="warning"><s-paragraph>Some queued rewards need attention. Configure email delivery, then trigger the secure worker route again. Latest reason: {jobs.find((job) => job.lastError)?.lastError || "See recent jobs."}</s-paragraph></s-banner> : null}
+      {jobs.some((job) => ["FAILED", "WAITING_FOR_APP_EMAIL_CONFIGURATION"].includes(job.status)) ? <s-banner tone="warning"><s-paragraph>Some queued rewards need attention. Your app administrator must configure the shared email provider, then trigger the secure worker route again. Latest reason: {jobs.find((job) => job.lastError)?.lastError || "See recent jobs."}</s-paragraph></s-banner> : null}
     </div>
   </s-page>;
 }
