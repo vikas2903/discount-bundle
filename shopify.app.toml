@@ -1,7 +1,7 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "6768c8ee8bcc15436a4881b9250a8860"
-name = "Bundle & Quantity Discount App"
+name = "Bundle.app – Discount Offers"
 application_url = "https://bundle-pack-3-for-999-production.up.railway.app"
 
 embedded = true
