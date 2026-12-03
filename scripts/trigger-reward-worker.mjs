@@ -1,10 +1,13 @@
 /* global process */
 
-const workerUrl = process.env.REWARD_WORKER_URL?.trim();
+const appUrl = process.env.SHOPIFY_APP_URL?.trim();
+const workerUrl = process.env.REWARD_WORKER_URL?.trim() || (
+  appUrl ? new URL("/jobs/reward-email", appUrl).toString() : null
+);
 const jobSecret = process.env.REWARD_JOB_SECRET?.trim();
 
 if (!workerUrl || !jobSecret) {
-  console.error("REWARD_WORKER_URL and REWARD_JOB_SECRET are required.");
+  console.error("REWARD_JOB_SECRET and either REWARD_WORKER_URL or SHOPIFY_APP_URL are required.");
   process.exitCode = 1;
 } else {
   let url;
