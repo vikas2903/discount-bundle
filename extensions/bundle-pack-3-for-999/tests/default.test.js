@@ -34,7 +34,10 @@ describe("Default Integration Test", () => {
     );
     ({ schemaPath, functionRunnerPath, wasmPath, targeting } = functionInfo);
     schema = await loadSchema(schemaPath);
-  }, 45000);
+  // Shopify CLI may need to download or initialize the Function runner on a
+  // fresh machine. Keep this integration test reliable without slowing down
+  // the regular unit-test suite.
+  }, 120000);
 
   const fixturesDir = path.join(__dirname, "fixtures");
   const fixtureFiles = fs
@@ -78,6 +81,8 @@ function runShopifyCli(args, cwd) {
   const env = {
     ...process.env,
     [pathKey]: [...cliPaths, process.env[pathKey] || ""].join(path.delimiter),
+    CI: "1",
+    SHOPIFY_CLI_NO_ANALYTICS: "1",
     SHOPIFY_INVOKED_BY: "shopify-function-test-helpers",
   };
 

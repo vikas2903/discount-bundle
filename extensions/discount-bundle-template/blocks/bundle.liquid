@@ -25,7 +25,6 @@
       "discountType": {{ block.settings.discount_type | json }},
       "discountValue": {{ block.settings.discount_value | json }},
       "currency": {{ cart.currency.iso_code | default: shop.currency | json }},
-      "customCheckoutCode": {{ block.settings.custom_checkout_code | json }},
       "productLabel": "",
       "offerLabel": "Rare Offer",
       "chartInSlider": {{ block.settings.size_chart_in_slider | json }},
@@ -242,12 +241,6 @@
       "id": "custom_checkout_button_html",
       "label": "Custom checkout button HTML",
       "info": "Paste the provider-approved button HTML (such as Shoprocket/Shiprocket). It is used after the bundle has been added to cart."
-    },
-    {
-      "type": "textarea",
-      "id": "custom_checkout_code",
-      "label": "Custom checkout code",
-      "info": "Optional. Use only when the provider requires JavaScript after the pack is added to cart. It receives payload, window, and document; never include private API keys."
     },
     {
       "type": "color_background",

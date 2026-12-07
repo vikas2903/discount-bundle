@@ -11,7 +11,7 @@ export function isAppEmailConfigured() {
   return getAppEmailStatus().configured;
 }
 
-export async function sendRewardEmail({ to, cc, code, percentage, expiresAt, shop }) {
+export async function sendRewardEmail({ to, cc, code, percentage, expiresAt }) {
   const status = getAppEmailStatus();
   if (!status.configured) return { sent: false, reason: `missing_email_server_config:${status.missing.join(",")}` };
   const testRecipient = getDevelopmentTestRecipient();

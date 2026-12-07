@@ -45,7 +45,7 @@ scopes = "read_discounts,read_orders,read_products,read_themes,write_discounts"
 
 [access.admin]
 embedded_app_direct_api_access = true
-direct_api_mode = "online"
+direct_api_mode = "offline"
 
 [auth]
 redirect_urls = [

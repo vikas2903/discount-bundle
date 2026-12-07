@@ -4,6 +4,8 @@
     "target": "cart.lines.discounts.generate.run",
     "input": {
       "cart": {
+        "cost": { "subtotalAmount": { "amount": "450.00" } },
+        "buyerIdentity": { "customer": { "numberOfOrders": 0 } },
         "lines": [
           {
             "id": "gid://shopify/CartLine/0",
@@ -16,6 +18,7 @@
             "merchandise": {
               "id": "gid://shopify/ProductVariant/1",
               "product": {
+                "id": "gid://shopify/Product/1",
                 "inSelectedCollections": true
               }
             }
@@ -24,9 +27,12 @@
       },
       "discount": {
         "discountClasses": ["ORDER"],
-        "metafield": {
+        "bundleConfig": {
           "value": "{\"bundleTiers\":[{\"quantity\":2,\"price\":799},{\"quantity\":3,\"price\":999}],\"selectedCollectionIds\":[]}"
-        }
+        },
+        "volumeConfig": null,
+        "freeGiftConfig": null,
+        "functionConfig": null
       }
     },
     "output": {

@@ -2,8 +2,10 @@
   "name": "discount-bundle-app",
   "private": true,
   "scripts": {
+    "test": "node ./scripts/run-tests.mjs",
     "test:webhooks": "node --test tests/webhooks.test.mjs",
     "test:webhooks:integration": "npm run build && node --test tests/webhooks.integration.test.mjs",
+    "test:function:integration": "npm --workspace bundle-pack-3-for-999 run test:integration",
     "build": "react-router build",
     "predev": "npm run setup",
     "dev": "shopify app dev",

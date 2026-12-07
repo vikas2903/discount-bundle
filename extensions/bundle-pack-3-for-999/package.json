@@ -9,7 +9,8 @@
     "typegen": "shopify app function typegen",
     "build": "shopify app function build",
     "preview": "shopify app function run",
-    "test": "set PATH=%APPDATA%\\npm;%PATH% && vitest"
+    "test": "set PATH=%APPDATA%\\npm;%PATH% && vitest run --exclude tests/default.test.js",
+    "test:integration": "set PATH=%APPDATA%\\npm;%PATH% && vitest run tests/default.test.js"
   },
   "codegen": {
     "schema": "schema.graphql",
