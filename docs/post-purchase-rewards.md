@@ -74,6 +74,8 @@ The Post-purchase rewards page shows issued and redeemed codes. For detailed job
 
    The queue makes webhook retries, repeated deliveries, and multiple workers safe. Do not expose this route without the bearer secret.
 
+   If a Railway service runs `npm run run:reward-worker` as its scheduled task instead, add `REWARD_JOB_SECRET` and either `REWARD_WORKER_URL` or `SHOPIFY_APP_URL` to that service's Railway Variables. The command uses the platform-provided environment and does not require a `.env` file in the container.
+
 3. Deploy the Shopify configuration after server deployment so `orders/create` and `orders/updated` remain registered:
 
    ```powershell

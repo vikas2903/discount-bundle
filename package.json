@@ -19,7 +19,7 @@
     "start": "react-router-serve ./build/server/index.js",
     "docker-start": "npm run start",
     "setup": "node ./scripts/prisma-setup.mjs",
-    "run:reward-worker": "node --env-file=.env ./scripts/trigger-reward-worker.mjs",
+    "run:reward-worker": "node ./scripts/trigger-reward-worker.mjs",
     "lint": "eslint --ignore-path .eslintignore --cache --cache-location ./node_modules/.cache/eslint .",
     "shopify": "shopify",
     "prisma": "prisma",
