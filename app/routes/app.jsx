@@ -55,10 +55,10 @@ export default function App() {
         <s-link href={dashboardHref} rel="home">Dashboard</s-link>
         <s-link href={analyticsHref}>Analytics</s-link>
         <s-link href={volumeDiscountsHref}>Quantity offers</s-link>
-        <s-link href={freeGiftsHref}>Free gifts</s-link>
-        <s-link href={postPurchaseRewardsHref}>Post-purchase rewards</s-link>
         <s-link href={bundleOffersHref}> Bundle offers {plan.isPro ? "" : "(Pro)"}</s-link>
         <s-link href={storefrontSetupHref}>Website Template Setup</s-link>
+        {/* <s-link href={freeGiftsHref}>Free gifts</s-link> */}
+        <s-link href={postPurchaseRewardsHref}>Post-purchase rewards</s-link>
         {/* <s-link href="/app/flatoff_disocunt">Simple sale {plan.isPro ? "" : "(Pro)"}</s-link> */}
         <s-link href={helpHref}>Help & support</s-link>
         <s-link href={billingHref}>Plans & billing</s-link>
