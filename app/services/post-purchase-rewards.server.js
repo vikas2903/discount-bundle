@@ -2,7 +2,11 @@ import { randomBytes, randomUUID } from "node:crypto";
 import prisma from "../db.server";
 import { unauthenticated } from "../shopify.server";
 import { getDiscountCodeConflict } from "./discount-code.server";
-import { isAppEmailConfigured, sendRewardEmail } from "./reward-email.server";
+import {
+  buildRewardEmailRecipients,
+  isAppEmailConfigured,
+  sendRewardEmail,
+} from "./reward-email.server";
 import { rewardCollections } from "./reward-mongo.server.js";
 import {
   normalizeRewardCampaign,
@@ -94,6 +98,31 @@ export async function enqueuePostPurchaseReward({ shop, payload }) {
     },
     { upsert: true },
   );
+
+  // Shopify can send orders/create before its Admin API reports the final
+  // financial state. If that first attempt was skipped or deferred, the paid
+  // orders/updated delivery must make the same idempotent job runnable again.
+  // Without this, a perfectly valid paid order can remain skipped forever.
+  if (paid) {
+    await jobs.updateOne(
+      {
+        shop,
+        campaignId: campaign.id,
+        shopifyOrderId: id,
+        status: { $in: ["PENDING", "RETRY", "SKIPPED"] },
+      },
+      {
+        $set: {
+          status: "PENDING",
+          attempts: 0,
+          nextAttemptAt: new Date(),
+          lockedAt: null,
+          lastError: null,
+          updatedAt: new Date(),
+        },
+      },
+    );
+  }
 }
 
 export async function listRewardActivity(shop, take = 50) {
@@ -232,8 +261,15 @@ async function processJob(job) {
   const { order, store } = await loadOrder(admin, job.shopifyOrderId);
   if (!order) throw new Error("Order was not found.");
   if (config.requirePaidOrder && order.displayFinancialStatus !== "PAID")
-    return finish(jobs, job.id, "SKIPPED", "Order is not paid yet.");
-  if (!order.customer?.id || !order.customer?.defaultEmailAddress?.emailAddress)
+    return waitForPayment(jobs, job.id);
+  if (!order.customer?.id)
+    return finish(jobs, job.id, "SKIPPED", "Order has no customer to bind the reward to.");
+  const recipients = buildRewardEmailRecipients({
+    orderEmail: order.email,
+    customerEmail: order.customer.defaultEmailAddress?.emailAddress,
+    storeEmail: store?.email,
+  });
+  if (!recipients.to.length)
     return finish(jobs, job.id, "SKIPPED", "Order has no customer email.");
   if (!eligible(order, config))
     return finish(
@@ -267,8 +303,8 @@ async function processJob(job) {
     );
   if (reward.emailStatus !== "SENT") {
     const result = await sendRewardEmail({
-      to: order.customer.defaultEmailAddress.emailAddress,
-      cc: store?.email,
+      to: recipients.to,
+      cc: recipients.cc,
       code: reward.discountCode,
       percentage: config.discountPercentage,
       expiresAt: reward.expiresAt,
@@ -380,7 +416,7 @@ async function createDiscount(admin, rewards, reward, config, customerId) {
 }
 async function loadOrder(admin, id) {
   const response = await admin.graphql(
-    `query RewardOrder($id: ID!) { shop { name email primaryDomain { url } } order(id: $id) { id displayFinancialStatus customer { id defaultEmailAddress { emailAddress } } lineItems(first: 250) { nodes { product { id collections(first: 250) { nodes { id } } } } } } }`,
+    `query RewardOrder($id: ID!) { shop { name email primaryDomain { url } } order(id: $id) { id email displayFinancialStatus customer { id defaultEmailAddress { emailAddress } } lineItems(first: 250) { nodes { product { id collections(first: 250) { nodes { id } } } } } } }`,
     { variables: { id } },
   );
   const json = await response.json();
@@ -406,6 +442,25 @@ async function finish(jobs, id, status, lastError) {
   await jobs.updateOne(
     { id },
     { $set: { status, lastError, lockedAt: null, updatedAt: new Date() } },
+  );
+}
+async function waitForPayment(jobs, id) {
+  // Do not terminally skip an order merely because Shopify's webhook reached
+  // us before the Admin API reflects the successful payment. The next paid
+  // order update resets this job for immediate processing; the worker also
+  // retries it as a safety net when that delivery is delayed.
+  await jobs.updateOne(
+    { id },
+    {
+      $set: {
+        status: "RETRY",
+        attempts: 0,
+        lastError: "Waiting for Shopify to confirm payment.",
+        lockedAt: null,
+        nextAttemptAt: new Date(Date.now() + 60_000),
+        updatedAt: new Date(),
+      },
+    },
   );
 }
 async function failJob(id, attempts, error) {

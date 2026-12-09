@@ -36,7 +36,17 @@ The **Post-purchase rewards** screen stores one configuration for each shop:
 - Require a paid order before a reward is issued.
 - Decide whether redeeming a reward starts the same cycle again.
 
-Every generated Shopify code is limited to the customer from the qualifying order, can be used once, and is recorded with its shop. Code generation uses a cryptographically random suffix. Before recovering an interrupted job, the app verifies its app-owned discount tag; it never adopts an existing merchant or another-app code.
+Every generated Shopify code is limited to the customer from the qualifying order, can be used once, and is recorded with its shop. The merchant chooses whether it applies to the entire order (all products), selected products, or selected collections. When both are available, the reward email goes to the checkout/order email and the customer's account email; duplicate addresses are sent only once. The store contact email is copied when distinct. Code generation uses a cryptographically random suffix. Before recovering an interrupted job, the app verifies its app-owned discount tag; it never adopts an existing merchant or another-app code.
+
+## Test in a development store
+
+1. Configure the local app, MongoDB, and SMTP environment values without using production credentials. Set `REWARD_EMAIL_TEST_RECIPIENT` to an inbox you control; this override is honored only outside production and suppresses copies to customer and store addresses.
+2. Start the app with `npm run dev`, install it on a development store, and open **Post-purchase rewards**. Enable the campaign, select **Entire order (all products)**, leave **Paid orders only** enabled, and save.
+3. Place a paid test order with a customer email. Confirm the test inbox receives the unique code, and verify in Shopify Admin that its discount is limited to that customer, applies to all products, and can be used once.
+4. Redeem the code on a second paid order. With repeat rewards enabled, confirm the second order receives a new reward. With repeat rewards disabled, confirm it does not.
+5. Test an unpaid order, a non-eligible product selection, and a duplicate webhook. An unpaid order should wait until its paid update; ineligible orders should be skipped; duplicate deliveries should not create duplicate jobs or rewards.
+
+The Post-purchase rewards page shows issued and redeemed codes. For detailed job outcomes, inspect the `reward_jobs` collection for the shop.
 
 ## Production setup
 
