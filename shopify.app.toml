@@ -45,6 +45,11 @@ url = "/app-proxy"
 prefix = "apps"
 subpath = "discount-bundle"
 
+[network_access]
+# The theme extension loads the GoKwik payment-icon asset on the storefront.
+# All remaining storefront requests stay on the merchant's own Shopify domain.
+allowed_sources = ["https://cdn.gokwik.co"]
+
 [access.admin]
 embedded_app_direct_api_access = true
 direct_api_mode = "offline"

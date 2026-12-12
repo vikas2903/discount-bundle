@@ -43,6 +43,10 @@ api_version = "2026-07"
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
 scopes = "read_customers,read_discounts,read_orders,read_products,read_themes,write_discounts"
 
+[network_access]
+# Keep the alternate Shopify configuration consistent with the theme extension.
+allowed_sources = ["https://cdn.gokwik.co"]
+
 [access.admin]
 embedded_app_direct_api_access = true
 direct_api_mode = "offline"
