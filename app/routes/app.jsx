@@ -36,7 +36,6 @@ export default function App() {
   const { apiKey, plan, shop } = useLoaderData();
   const { search } = useLocation();
   const dashboardHref = buildEmbeddedHref(DASHBOARD_HOME_PATH, search, shop);
-  const analyticsHref = buildEmbeddedHref("/app/analytics", search, shop);
   const volumeDiscountsHref = buildEmbeddedHref("/app/volume_discounts", search, shop);
   const freeGiftsHref = buildEmbeddedHref("/app/free_gifts", search, shop);
   const postPurchaseRewardsHref = buildEmbeddedHref("/app/post_purchase_rewards", search, shop);
@@ -53,15 +52,14 @@ export default function App() {
     <AppProvider embedded apiKey={apiKey}>
       <s-app-nav>
         <s-link href={dashboardHref} rel="home">Dashboard</s-link>
-        <s-link href={analyticsHref}>Analytics</s-link>
-        <s-link href={volumeDiscountsHref}>Quantity offers</s-link>
-        <s-link href={bundleOffersHref}> Bundle offers {plan.isPro ? "" : "(Pro)"}</s-link>
-        <s-link href={storefrontSetupHref}>Website Template Setup</s-link>
-        {/* <s-link href={freeGiftsHref}>Free gifts</s-link> */}
-        <s-link href={postPurchaseRewardsHref}>Post-purchase rewards</s-link>
-        {/* <s-link href="/app/flatoff_disocunt">Simple sale {plan.isPro ? "" : "(Pro)"}</s-link> */}
+        <s-link href={volumeDiscountsHref}>Quantity discounts</s-link>
+        <s-link href={bundleOffersHref}>Bundle deals {plan.isPro ? "" : "(Pro)"}</s-link>
+        <s-link href={freeGiftsHref}>Free gifts</s-link>
+        <s-link href={postPurchaseRewardsHref}>Customer rewards</s-link>
+        <s-link href={storefrontSetupHref}>Store setup</s-link>
         <s-link href={helpHref}>Help & support</s-link>
         <s-link href={billingHref}>Plans & billing</s-link>
+
       </s-app-nav>
       <Outlet />
     </AppProvider>

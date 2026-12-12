@@ -41,7 +41,7 @@ api_version = "2026-07"
 
 [access_scopes]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
-scopes = "read_discounts,read_orders,read_products,read_themes,write_discounts"
+scopes = "read_customers,read_discounts,read_orders,read_products,read_themes,write_discounts"
 
 [access.admin]
 embedded_app_direct_api_access = true

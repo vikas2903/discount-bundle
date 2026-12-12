@@ -15,8 +15,9 @@ import {
 } from "../utils/reward-campaign";
 
 const MAX_ATTEMPTS = 5;
+const SHOPIFY_SESSION_RETRY_DELAY_MS = 5 * 60_000;
 const SHOPIFY_SESSION_RECONNECT_MESSAGE =
-  "Reconnect this store to restore background Shopify access, then open the Post-purchase rewards page again.";
+  "Shopify connection is being retried automatically. If this continues, reconnect the app from Shopify Admin.";
 const missingShopSession = (error) =>
   /Could not find a session for shop/i.test(
     error instanceof Error ? error.message : String(error),
@@ -54,16 +55,12 @@ export async function enqueuePostPurchaseReward({ shop, payload }) {
   const id = orderGid(payload);
   if (!id) return;
   const { campaigns, jobs, rewards } = await rewardCollections();
-  const paid = String(payload?.financial_status || "").toUpperCase() === "PAID";
   const codes = Array.isArray(payload?.discount_codes)
     ? payload.discount_codes
         .map((item) => String(item?.code || "").trim())
         .filter(Boolean)
     : [];
-  // A code is redeemed only after the order has actually been paid. Shopify
-  // can deliver orders/create before payment is complete or for cancelled
-  // checkouts, neither of which should consume a customer's reward.
-  if (paid && codes.length)
+  if (codes.length)
     await rewards.updateMany(
       { shop, discountCode: { $in: codes }, status: "ISSUED" },
       {
@@ -77,10 +74,6 @@ export async function enqueuePostPurchaseReward({ shop, payload }) {
     );
   const campaign = await campaigns.findOne({ shop, enabled: true });
   if (!campaign) return;
-  const config = readRewardCampaign(campaign);
-  // Wait for orders/updated to enqueue a paid-order campaign. Otherwise a
-  // pending order could be permanently skipped before payment settles.
-  if (config.requirePaidOrder && !paid) return;
   await jobs.updateOne(
     { shop, campaignId: campaign.id, shopifyOrderId: id },
     {
@@ -98,45 +91,86 @@ export async function enqueuePostPurchaseReward({ shop, payload }) {
     },
     { upsert: true },
   );
-
-  // Shopify can send orders/create before its Admin API reports the final
-  // financial state. If that first attempt was skipped or deferred, the paid
-  // orders/updated delivery must make the same idempotent job runnable again.
-  // Without this, a perfectly valid paid order can remain skipped forever.
-  if (paid) {
-    await jobs.updateOne(
-      {
-        shop,
-        campaignId: campaign.id,
-        shopifyOrderId: id,
-        status: { $in: ["PENDING", "RETRY", "SKIPPED"] },
-      },
-      {
-        $set: {
-          status: "PENDING",
-          attempts: 0,
-          nextAttemptAt: new Date(),
-          lockedAt: null,
-          lastError: null,
-          updatedAt: new Date(),
-        },
-      },
-    );
-  }
 }
 
-export async function listRewardActivity(shop, take = 50) {
+export async function processRewardForOrder(context) {
+  await enqueuePostPurchaseReward(context);
+  const id = orderGid(context.payload);
+  if (!id) return;
+  await processDueRewardJobs({
+    limit: 1,
+    shop: context.shop,
+    shopifyOrderId: id,
+  });
+}
+
+export async function listRewardActivity(shop, {
+  page = 1,
+  take = 20,
+  status = "all",
+  delivery = "all",
+  search = "",
+} = {}) {
   const { jobs, rewards } = await rewardCollections();
-  const [campaign, rewardRows, jobRows] = await Promise.all([
+  const rewardFilter = { shop };
+  if (["CREATING", "ISSUED", "REDEEMED"].includes(status)) {
+    rewardFilter.status = status;
+  }
+  if (["PENDING", "PENDING_APP_CONFIGURATION", "SENT"].includes(delivery)) {
+    rewardFilter.emailStatus = delivery;
+  }
+  const normalizedSearch = String(search || "").trim().slice(0, 64);
+  if (normalizedSearch) {
+    rewardFilter.discountCode = {
+      $regex: escapeRegExp(normalizedSearch),
+      $options: "i",
+    };
+  }
+  const pageSize = Math.min(Math.max(Number(take) || 20, 1), 100);
+  const currentPage = Math.max(Number(page) || 1, 1);
+  const [campaign, rewardCount, rewardRows, jobRows, issuedCount, redeemedCount] = await Promise.all([
     getRewardCampaign(shop),
-    rewards.find({ shop }).sort({ createdAt: -1 }).limit(take).toArray(),
-    jobs.find({ shop }).sort({ updatedAt: -1 }).limit(10).toArray(),
+    rewards.countDocuments(rewardFilter),
+    rewards.find(rewardFilter).sort({ createdAt: -1 }).skip((currentPage - 1) * pageSize).limit(pageSize).toArray(),
+    jobs.find({ shop }).sort({ updatedAt: -1 }).limit(50).toArray(),
+    rewards.countDocuments({ shop, status: "ISSUED" }),
+    rewards.countDocuments({ shop, status: "REDEEMED" }),
   ]);
   return {
     campaign,
     rewards: rewardRows.map(stripId),
     jobs: jobRows.map(stripId),
+    rewardCount,
+    rewardPage: currentPage,
+    rewardPageCount: Math.max(1, Math.ceil(rewardCount / pageSize)),
+    rewardFilters: { status, delivery, search: normalizedSearch },
+    rewardSummary: { issued: issuedCount, redeemed: redeemedCount },
   };
+}
+
+// Customer details are intentionally not copied into the reward database.
+// The merchant dashboard loads them from Shopify only for the visible page.
+export async function getRewardOrderDetails(admin, rewards = []) {
+  const ids = [...new Set(rewards.map((reward) => reward.sourceOrderId).filter((id) => String(id || "").startsWith("gid://shopify/Order/")))];
+  if (!ids.length) return [];
+  try {
+    const response = await admin.graphql(
+      `query RewardDashboardOrders($ids: [ID!]!) { nodes(ids: $ids) { ... on Order { id name email customer { firstName lastName defaultEmailAddress { emailAddress } } } } }`,
+      { variables: { ids } },
+    );
+    const json = await response.json();
+    if (json.errors?.length) return [];
+    return (json.data?.nodes || []).filter(Boolean).map((order) => ({
+      sourceOrderId: order.id,
+      orderName: order.name || "Order",
+      customerName: [order.customer?.firstName, order.customer?.lastName].filter(Boolean).join(" ") || "Customer",
+      customerEmail: order.email || order.customer?.defaultEmailAddress?.emailAddress || "",
+    }));
+  } catch {
+    // Dashboard activity remains useful even when a store temporarily blocks
+    // an order/customer lookup or Shopify is unavailable.
+    return [];
+  }
 }
 export async function purgeCustomerRewardData({ shop, payload }) {
   const raw = String(
@@ -207,15 +241,28 @@ export async function resumeRewardJobsForShop(shop) {
   return true;
 }
 
-export async function processDueRewardJobs({ limit = 25 } = {}) {
+export async function processDueRewardJobs({
+  limit = 25,
+  shop,
+  shopifyOrderId,
+} = {}) {
   const { jobs } = await rewardCollections();
   const now = new Date();
   let processed = 0;
-  const availableStatuses = ["PENDING", "RETRY"];
+  // Background workers retry a missing offline session. A merchant opening the
+  // app can speed this up through resumeRewardJobsForShop, but it is never a
+  // requirement for a normal live-store order flow.
+  const availableStatuses = ["PENDING", "RETRY", "WAITING_FOR_SHOPIFY_SESSION"];
   if (isAppEmailConfigured())
     availableStatuses.push("WAITING_FOR_APP_EMAIL_CONFIGURATION");
+  const filter = {
+    status: { $in: availableStatuses },
+    nextAttemptAt: { $lte: now },
+  };
+  if (shop) filter.shop = shop;
+  if (shopifyOrderId) filter.shopifyOrderId = shopifyOrderId;
   const candidates = await jobs
-    .find({ status: { $in: availableStatuses }, nextAttemptAt: { $lte: now } })
+    .find(filter)
     .sort({ nextAttemptAt: 1 })
     .limit(limit)
     .toArray();
@@ -249,25 +296,16 @@ async function processJob(job) {
   try {
     ({ admin } = await unauthenticated.admin(job.shop));
   } catch (error) {
-    if (missingShopSession(error))
-      return finish(
-        jobs,
-        job.id,
-        "WAITING_FOR_SHOPIFY_SESSION",
-        SHOPIFY_SESSION_RECONNECT_MESSAGE,
-      );
+    if (missingShopSession(error)) return waitForShopifySession(jobs, job.id);
     throw error;
   }
   const { order, store } = await loadOrder(admin, job.shopifyOrderId);
   if (!order) throw new Error("Order was not found.");
-  if (config.requirePaidOrder && order.displayFinancialStatus !== "PAID")
-    return waitForPayment(jobs, job.id);
   if (!order.customer?.id)
     return finish(jobs, job.id, "SKIPPED", "Order has no customer to bind the reward to.");
   const recipients = buildRewardEmailRecipients({
     orderEmail: order.email,
     customerEmail: order.customer.defaultEmailAddress?.emailAddress,
-    storeEmail: store?.email,
   });
   if (!recipients.to.length)
     return finish(jobs, job.id, "SKIPPED", "Order has no customer email.");
@@ -304,11 +342,15 @@ async function processJob(job) {
   if (reward.emailStatus !== "SENT") {
     const result = await sendRewardEmail({
       to: recipients.to,
-      cc: recipients.cc,
       code: reward.discountCode,
       percentage: config.discountPercentage,
       expiresAt: reward.expiresAt,
-      shop: store?.name || job.shop,
+      storeName: store?.name || job.shop,
+      storeUrl: store?.primaryDomain?.url || null,
+      orderName: order.name,
+      customerName: [order.customer.firstName, order.customer.lastName]
+        .filter(Boolean)
+        .join(" "),
     });
     if (!result.sent) {
       await rewards.updateOne(
@@ -416,7 +458,7 @@ async function createDiscount(admin, rewards, reward, config, customerId) {
 }
 async function loadOrder(admin, id) {
   const response = await admin.graphql(
-    `query RewardOrder($id: ID!) { shop { name email primaryDomain { url } } order(id: $id) { id email displayFinancialStatus customer { id defaultEmailAddress { emailAddress } } lineItems(first: 250) { nodes { product { id collections(first: 250) { nodes { id } } } } } } }`,
+    `query RewardOrder($id: ID!) { shop { name primaryDomain { url } } order(id: $id) { id name email displayFinancialStatus customer { id firstName lastName defaultEmailAddress { emailAddress } } lineItems(first: 250) { nodes { product { id collections(first: 250) { nodes { id } } } } } } }`,
     { variables: { id } },
   );
   const json = await response.json();
@@ -444,20 +486,16 @@ async function finish(jobs, id, status, lastError) {
     { $set: { status, lastError, lockedAt: null, updatedAt: new Date() } },
   );
 }
-async function waitForPayment(jobs, id) {
-  // Do not terminally skip an order merely because Shopify's webhook reached
-  // us before the Admin API reflects the successful payment. The next paid
-  // order update resets this job for immediate processing; the worker also
-  // retries it as a safety net when that delivery is delayed.
+async function waitForShopifySession(jobs, id) {
   await jobs.updateOne(
     { id },
     {
       $set: {
-        status: "RETRY",
+        status: "WAITING_FOR_SHOPIFY_SESSION",
         attempts: 0,
-        lastError: "Waiting for Shopify to confirm payment.",
+        lastError: SHOPIFY_SESSION_RECONNECT_MESSAGE,
         lockedAt: null,
-        nextAttemptAt: new Date(Date.now() + 60_000),
+        nextAttemptAt: new Date(Date.now() + SHOPIFY_SESSION_RETRY_DELAY_MS),
         updatedAt: new Date(),
       },
     },
@@ -489,4 +527,8 @@ function stripId(value) {
   const copy = { ...value };
   delete copy._id;
   return copy;
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

@@ -3,7 +3,6 @@
   if (!endpoint || window.__discountBundleFreeGiftLoaded) return;
   window.__discountBundleFreeGiftLoaded = true;
   let pending = false;
-  let lastSignature = "";
 
   const run = async () => {
     if (pending) return;
@@ -12,7 +11,6 @@
       const cartResponse = await fetch(`${window.Shopify?.routes?.root || "/"}cart.js`, { credentials: "same-origin" });
       if (!cartResponse.ok) return;
       const cart = await cartResponse.json();
-      const signature = cart.items.map((item) => `${item.key}:${item.quantity}`).join("|");
       const response = await fetch(endpoint, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ items: cart.items.map(({ product_id, variant_id, quantity, original_line_price, final_line_price }) => ({ product_id, variant_id, quantity, original_line_price, final_line_price })) }) });
       if (!response.ok) return;
       const { gifts = [] } = await response.json();
@@ -24,8 +22,11 @@
         return;
       }
       const additions = gifts.filter((gift) => gift.variantId && !cart.items.some((item) => String(item.variant_id) === String(gift.variantId))).map((gift) => ({ id: gift.variantId, quantity: Math.max(1, Number(gift.quantity) || 1), properties: { _discount_bundle_free_gift: gift.id } }));
-      if (!additions.length || lastSignature === signature) return;
-      lastSignature = signature;
+      // The cart itself is the source of truth: once its gift variant is
+      // present there are no additions. Do not cache a cart signature here,
+      // otherwise removing a gift and adding it back without changing another
+      // line would permanently prevent the helper from restoring the gift.
+      if (!additions.length) return;
       const addResponse = await fetch(`${window.Shopify?.routes?.root || "/"}cart/add.js`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ items: additions }) });
       if (!addResponse.ok) return;
       const message = gifts[0]?.message || "Your free gift has been added.";

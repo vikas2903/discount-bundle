@@ -8,7 +8,6 @@ export const DEFAULT_REWARD_CAMPAIGN = {
   targetMode: "all",
   targetProductIds: [],
   targetCollectionIds: [],
-  requirePaidOrder: true,
   repeatAfterRewardRedemption: true,
 };
 
@@ -22,7 +21,6 @@ export function normalizeRewardCampaign(input = {}) {
     targetMode,
     targetProductIds: stringIds(input.targetProductIds),
     targetCollectionIds: stringIds(input.targetCollectionIds),
-    requirePaidOrder: input.requirePaidOrder !== false,
     repeatAfterRewardRedemption: input.repeatAfterRewardRedemption !== false,
   };
 }

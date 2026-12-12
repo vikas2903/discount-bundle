@@ -94,6 +94,7 @@ export default function StorefrontSetupPage() {
           <div style={templateGridStyle}>
             <TemplateCard name="Unified bundle page" type="For a bundle page" description="Let shoppers build a bundle from a collection and qualify for fixed-price, percentage-off, or Buy X Get Y Free offers." steps={["Create or open a Page template.", "Add the Unified bundle page app block and choose its collection.", "Set the bundle type, required quantity, and saving to match the active bundle offer.", "Save the template, assign it to a Shopify page, and test that page."]} />
             <TemplateCard name="Quantity offers" type="For a product page" description="Show percentage quantity savings, such as buy 2 and save more, directly on a product page." steps={["Create or open a Product template.", "Add the Quantity offers app block to Product information.", "Choose the offer product and configure the displayed tiers to match the active quantity offer.", "Save and assign the template to the intended product, then test it."]} />
+            <TemplateCard name="Free gift cart helper" type="For free gifts" description="Turn on the app embed once to automatically add eligible free gifts to every cart." steps={["Open the app embeds link for the selected theme.", "Enable Free gift cart helper and click Save.", "Add qualifying products to cart and confirm the selected gift is added and free at checkout."]} />
           </div>
         </section>
 
@@ -132,10 +133,11 @@ function ThemeCard({ theme, shop, apiKey }) {
   const editorBase = `https://${shop}/admin/themes/${theme.numericId}/editor`;
   const pageUrl = `${editorBase}?template=page&addAppBlockId=${apiKey}/bundle&target=newAppsSection`;
   const productUrl = `${editorBase}?template=product&addAppBlockId=${apiKey}/quantity_offers&target=mainSection`;
+  const freeGiftUrl = `${editorBase}?context=apps&activateAppId=${apiKey}/free-gift-cart`;
   return <article style={{ ...themeCardStyle, borderColor: isLive ? "#059669" : "#dbe4ea" }}>
     <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", alignItems: "start" }}><strong>{theme.name}</strong><span style={{ ...statusStyle, background: isLive ? "#d1fae5" : "#eff6ff", color: isLive ? "#047857" : "#1d4ed8" }}>{status}</span></div>
     <p style={copyStyle}>{isLive ? "This theme is live, so any saved changes can be visible to shoppers." : "This theme is not live yet, so it is a safe place to test."}</p>
-    <div style={buttonRowStyle}><a href={pageUrl} target="_top" style={buttonStyle}>Set up unified bundle page</a><a href={productUrl} target="_top" style={secondaryButtonStyle}>Set up quantity offers</a></div>
+    <div style={buttonRowStyle}><a href={pageUrl} target="_top" style={buttonStyle}>Set up unified bundle page</a><a href={productUrl} target="_top" style={secondaryButtonStyle}>Set up quantity offers</a><a href={freeGiftUrl} target="_top" style={secondaryButtonStyle}>Enable free gift helper</a></div>
     <p style={editorHintStyle}>Each button opens Shopify’s theme editor. Add the block, select the settings you want, and click Save.</p>
   </article>;
 }

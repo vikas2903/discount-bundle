@@ -36,13 +36,9 @@ api_version = "2026-07"
   uri = "/webhooks/orders/create"
   topics = [ "orders/create" ]
 
-  [[webhooks.subscriptions]]
-  uri = "/webhooks/orders/updated"
-  topics = [ "orders/updated" ]
-
 [access_scopes]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
-scopes = "read_discounts,read_orders,read_products,read_themes,write_app_proxy,write_discounts"
+scopes = "read_customers,read_discounts,read_orders,read_products,read_themes,write_app_proxy,write_discounts"
 
 [app_proxy]
 url = "/app-proxy"
